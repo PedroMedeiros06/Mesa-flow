@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import {
   PLAN_RESOURCES,
+  TRIAL_DAYS,
   publicPlanAddonSchema,
   publicPlanSchema,
   type PublicPlan,
@@ -125,6 +126,10 @@ export function Site() {
 
         <section className="lp-planos" id="planos">
           <h2>Preço fixo por mês, sem taxa por pedido.</h2>
+          <p className="lead lp-teste">
+            Teste grátis por {TRIAL_DAYS} dias, sem cartão: a gente cadastra o seu restaurante, você usa o sistema
+            completo e só depois escolhe o plano.
+          </p>
           <PlanosDoSite />
         </section>
       </div>

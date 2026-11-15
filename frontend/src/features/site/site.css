@@ -273,3 +273,9 @@
   flex-wrap: wrap;
   gap: 8px 24px;
 }
+
+/* Teste grátis acima dos planos */
+.lp-teste {
+  margin: 8px 0 24px;
+  max-width: 60ch;
+}

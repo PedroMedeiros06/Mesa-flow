@@ -8,7 +8,7 @@ import {
 import { Reflector } from "@nestjs/core";
 import { can, type Permission } from "@mesaflow/shared";
 import { bearerToken, PERMISSION_KEY, type AuthenticatedRequest } from "./auth-context.js";
-import { IdentityRepository } from "./identity.repository.js";
+import { IdentityRepository, motivoBloqueio } from "./identity.repository.js";
 import { TokenVerifier } from "./token-verifier.js";
 
 const SESSAO_INVALIDA = "Sessão inválida ou expirada. Entre novamente.";
@@ -31,12 +31,8 @@ export class MemberGuard implements CanActivate {
 
     const identity = await this.identities.findMemberByAuthUser(verified.userId);
     if (!identity) throw new UnauthorizedException(SESSAO_INVALIDA);
-    if (!identity.companyActive) {
-      throw new ForbiddenException(
-        identity.blockedReason ? `Restaurante bloqueado: ${identity.blockedReason}` : "Restaurante bloqueado.",
-      );
-    }
-    if (!identity.memberActive) throw new ForbiddenException("Seu acesso foi bloqueado pelo restaurante.");
+    const motivo = motivoBloqueio(identity);
+    if (motivo) throw new ForbiddenException(motivo);
 
     const needed = this.reflector.getAllAndOverride<Permission | undefined>(PERMISSION_KEY, [
       ctx.getHandler(),

@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, UnauthorizedException } from "@nestjs/common";
 import type { AdminSession, MemberSession, SessionTokens, SetPasswordResult } from "@mesaflow/shared";
-import { IdentityRepository } from "./identity.repository.js";
+import { IdentityRepository, motivoBloqueio } from "./identity.repository.js";
 import { SupabaseAuthClient } from "./supabase-auth.client.js";
 
 // Mesma mensagem para código, CPF ou senha errados: a API não revela quais restaurantes ou CPFs existem.
@@ -22,15 +22,7 @@ export class AuthService {
 
     // Só depois da senha certa a API conta que o acesso está bloqueado.
     const identity = await this.identities.findMemberByAuthUser(session.userId);
-    const motivo = !identity
-      ? CREDENCIAIS_INVALIDAS
-      : !identity.companyActive
-        ? identity.blockedReason
-          ? `Restaurante bloqueado: ${identity.blockedReason}`
-          : "Restaurante bloqueado."
-        : !identity.memberActive
-          ? "Seu acesso foi bloqueado pelo restaurante."
-          : null;
+    const motivo = !identity ? CREDENCIAIS_INVALIDAS : motivoBloqueio(identity);
     if (!identity || motivo) {
       await this.supabase.signOut(session.accessToken);
       throw identity ? new ForbiddenException(motivo) : new UnauthorizedException(motivo);

@@ -219,4 +219,72 @@ describe("Limites e recursos do plano", () => {
     await como(admin).post("/api/admin/addons").send({ name: "+10 MESAS", resource: "tables", amount: 10, priceCents: 1 }).expect(409);
     await como(admin).post("/api/admin/addons").send({ name: "Pacote X", resource: "cadeiras", amount: 1, priceCents: 1 }).expect(400);
   });
+
+  describe("teste grátis", () => {
+    const vencer = () => banco.db.execute(sql`update app.companies set trial_ends_at = now() - interval '1 minute' where id = ${empresa}`);
+    const naLista = async () =>
+      ((await como(admin).get("/api/admin/companies").expect(200)).body as { id: string; trial: unknown }[]).find((c) => c.id === empresa)!.trial;
+
+    it("vale o plano do teste; vencido tira tudo do ar; definir o plano na Cobrança libera", async () => {
+      const r = await como(admin).put(`/api/admin/companies/${empresa}/trial`).send({ planId: essencial.id, days: 7 }).expect(200);
+      expect(r.body.trial).toMatchObject({ expired: false, plan: "Essencial" });
+      const dias = (Date.parse(r.body.trial.endsAt) - Date.now()) / 86_400_000;
+      expect(dias).toBeGreaterThan(6.9);
+      expect(dias).toBeLessThan(7.1);
+
+      expect((await como(dono).get("/api/auth/me").expect(200)).body.company.trialEndsAt).toBe(r.body.trial.endsAt);
+      const plano = companyPlanSchema.parse((await como(dono).get("/api/company/plan").expect(200)).body);
+      expect(plano).toMatchObject({ plan: "Essencial", limits: { tables: 10, members: 3 }, trialEndsAt: r.body.trial.endsAt });
+      await como(dono).post("/api/members").send(pessoa(1)).expect(201);
+      await como(dono).post("/api/members").send(pessoa(2)).expect(201);
+      await como(dono).post("/api/members").send(pessoa(3)).expect(403);
+      const qr = (await como(dono).get("/api/table-codes?from=1&to=1").expect(200)).body[0].token as string;
+      await http().get(`/api/table/${qr}`).expect(200);
+      await http().get(`/api/storefront/${codigo}`).expect(200);
+
+      await vencer();
+      const fora = await como(dono).get("/api/auth/me").expect(403);
+      expect(fora.body.message).toMatch(/teste grátis/);
+      await http().get(`/api/table/${qr}`).expect(404);
+      await http().post(`/api/table/${qr}/call`).expect(404);
+      await http().get(`/api/storefront/${codigo}`).expect(404);
+      expect(await naLista()).toMatchObject({ expired: true });
+
+      await assinar();
+      const volta = await como(dono).get("/api/auth/me").expect(200);
+      expect(volta.body.company.trialEndsAt).toBeNull();
+      await http().get(`/api/storefront/${codigo}`).expect(200);
+      await http().get(`/api/table/${qr}`).expect(200);
+      expect(await naLista()).toBeNull();
+      await como(admin).put(`/api/admin/companies/${empresa}/trial`).send({ planId: essencial.id, days: 7 }).expect(409);
+    });
+
+    it("estender o teste vencido devolve o acesso; só o admin estende", async () => {
+      await como(admin).put(`/api/admin/companies/${empresa}/trial`).send({ planId: essencial.id, days: 7 }).expect(200);
+      await vencer();
+      await como(dono).get("/api/auth/me").expect(403);
+      await como(dono).put(`/api/admin/companies/${empresa}/trial`).send({ planId: essencial.id, days: 30 }).expect(403);
+      await como(admin).put(`/api/admin/companies/${empresa}/trial`).send({ planId: essencial.id, days: 3 }).expect(200);
+      await como(dono).get("/api/auth/me").expect(200);
+      await como(admin).put(`/api/admin/companies/${empresa}/trial`).send({ planId: essencial.id, days: 31 }).expect(400);
+      await como(admin).put(`/api/admin/companies/${empresa}/trial`).send({ planId: randomUUID(), days: 7 }).expect(400);
+    });
+
+    it("cadastro pelo admin já começa o teste de 7 dias com o plano escolhido", async () => {
+      const novo = {
+        name: "Cantina Nova",
+        ownerName: "Dona Nova",
+        ownerCpf: "529.982.247-25",
+        ownerEmail: "nova@x.com",
+        address: { cep: "01310100", street: "Avenida Paulista", number: "1000", district: "Bela Vista", city: "São Paulo", state: "SP" },
+      };
+      const comTeste = await como(admin).post("/api/admin/companies").send({ ...novo, trialPlanId: essencial.id }).expect(201);
+      expect(comTeste.body.company.trial).toMatchObject({ expired: false, plan: "Essencial" });
+      const semTeste = await como(admin)
+        .post("/api/admin/companies")
+        .send({ ...novo, ownerCpf: "111.444.777-35", ownerEmail: "sem@x.com" })
+        .expect(201);
+      expect(semTeste.body.company.trial).toBeNull();
+    });
+  });
 });

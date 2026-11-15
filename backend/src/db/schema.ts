@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   boolean,
   check,
   foreignKey,
@@ -95,6 +96,10 @@ export const companies = app
       addressState: text("address_state"),
       status: companyStatus("status").notNull().default("active"),
       blockedReason: text("blocked_reason"),
+      // Teste grátis: vale enquanto não houver assinatura e o prazo não tiver passado. Ao definir o
+      // plano na Cobrança, as duas colunas voltam a null. Passado o prazo sem plano, o acesso para.
+      trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
+      trialPlanId: uuid("trial_plan_id").references((): AnyPgColumn => plans.id, { onDelete: "set null" }),
       ...timestamps,
     },
     (t) => [

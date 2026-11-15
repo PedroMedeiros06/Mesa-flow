@@ -17,7 +17,9 @@ const data = (d: string) =>
  * restaurante (company.manage): garçom e cozinha não veem cobrança.
  */
 export function AvisoMensalidade() {
-  const membro = useSessao("membro")?.profile.member;
+  const perfil = useSessao("membro")?.profile;
+  const membro = perfil?.member;
+  const fimTeste = perfil?.company.trialEndsAt ?? null;
   const pode = !!membro && can(membro.role, membro.permissions, "company.manage");
   const [status, setStatus] = useState<BillingStatus | null>(null);
 
@@ -33,6 +35,7 @@ export function AvisoMensalidade() {
     return () => window.clearInterval(id);
   }, [pode]);
 
+  if (pode && fimTeste) return <AvisoTeste fim={fimTeste} />;
   if (!pode || !status || status.overdue.length === 0) return null;
   const total = status.overdue.reduce((s, f) => s + f.amountCents, 0);
   const primeira = status.overdue[0]!;
@@ -57,6 +60,26 @@ export function AvisoMensalidade() {
           </>
         )}{" "}
         Se já pagou, desconsidere este aviso. Se não, regularize com a equipe MesaFlow para o acesso não ser bloqueado.
+      </p>
+    </section>
+  );
+}
+
+/** Faixa do teste grátis: quanto falta e o que acontece no fim. */
+function AvisoTeste({ fim }: { fim: string }) {
+  const restante = new Date(fim).getTime() - Date.now();
+  const dias = Math.ceil(restante / 86_400_000);
+  const quando = new Date(fim).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  return (
+    <section className="aviso-mensalidade" role="status" aria-label="Teste grátis">
+      <Icone nome="cobranca" tamanho={20} />
+      <p>
+        <strong>
+          Teste grátis até {quando}
+          {dias > 1 ? ` (faltam ${dias} dias)` : restante > 0 ? " (acaba hoje)" : ""}
+        </strong>
+        . Para continuar usando depois disso, fale com a equipe MesaFlow e escolha o seu plano. Nada do que você cadastrou
+        se perde.
       </p>
     </section>
   );

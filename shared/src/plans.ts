@@ -124,9 +124,14 @@ export const planAddonSavedSchema = z.object({ addon: adminPlanAddonSchema, upda
 // ---------- o plano visto pelo restaurante ----------
 
 /** Plano do restaurante com os adicionais somados e o uso atual de cada limite. */
+/** Duração do teste grátis de um restaurante novo. */
+export const TRIAL_DAYS = 7;
+
 export const companyPlanSchema = z.object({
   /** null = sem plano definido (sem limite). */
   plan: z.string().nullable(),
+  /** Teste grátis em andamento: até quando (ISO). Durante o teste valem os limites do plano do teste. */
+  trialEndsAt: z.string().nullable().default(null),
   limits: planLimitsSchema,
   modules: planModulesSchema,
   usage: z.object({ members: z.number().int(), products: z.number().int() }),

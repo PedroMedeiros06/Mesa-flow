@@ -18,6 +18,10 @@ export interface PlanoEfetivo {
   plan: string | null;
   limits: PlanLimits;
   modules: PlanModules;
+  /** Teste grátis (só sem assinatura): até quando vale. */
+  trialEndsAt: string | null;
+  /** Teste grátis acabou sem plano definido: o restaurante fica fora do ar. */
+  trialExpired: boolean;
 }
 
 const FALE = "Fale com a MesaFlow para aumentar.";
@@ -30,9 +34,10 @@ const NO_PLANO: Record<PlanModule, string> = {
 };
 
 /**
- * Fonte única dos limites do restaurante: plano + pacotes à parte. Sem assinatura, ou com assinatura
- * sem plano do catálogo, não há limite e tudo fica liberado. Passar do limite só impede criar coisa
- * nova; nada é apagado nem desativado.
+ * Fonte única dos limites do restaurante: plano + pacotes à parte. Plano em vigor: o da assinatura;
+ * sem assinatura, o do teste grátis; sem nenhum dos dois (ou assinatura sem plano do catálogo), não há
+ * limite e tudo fica liberado. Passar do limite só impede criar coisa nova; nada é apagado nem desativado.
+ * O login e os guards fazem a mesma escolha de plano em identity.repository.ts.
  */
 @Injectable()
 export class PlanLimitsService {
@@ -44,12 +49,25 @@ export class PlanLimitsService {
   }
 
   async efetivo(companyId: string, conn: Conn = this.conn): Promise<PlanoEfetivo> {
-    const [p] = await conn
-      .select({ plan: plans })
-      .from(subscriptions)
-      .innerJoin(plans, eq(plans.id, subscriptions.planId))
-      .where(eq(subscriptions.companyId, companyId));
-    if (!p) return { plan: null, limits: SEM_LIMITES, modules: TUDO_LIBERADO };
+    const [c] = await conn
+      .select({
+        assinatura: subscriptions.companyId,
+        planoAssinatura: subscriptions.planId,
+        trialEndsAt: companies.trialEndsAt,
+        trialPlanId: companies.trialPlanId,
+        emTeste: sql<boolean>`${companies.trialEndsAt} > now()`,
+      })
+      .from(companies)
+      .leftJoin(subscriptions, eq(subscriptions.companyId, companies.id))
+      .where(eq(companies.id, companyId));
+    const teste = !!c && !c.assinatura && c.trialEndsAt !== null;
+    const trial = {
+      trialEndsAt: teste ? c!.trialEndsAt!.toISOString() : null,
+      trialExpired: teste && !c!.emTeste,
+    };
+    const planId = !c ? null : c.assinatura ? c.planoAssinatura : teste ? c.trialPlanId : null;
+    const [p] = planId ? await conn.select({ plan: plans }).from(plans).where(eq(plans.id, planId)) : [];
+    if (!p) return { plan: null, limits: SEM_LIMITES, modules: TUDO_LIBERADO, ...trial };
 
     const extras = await conn
       .select({ resource: addons.resource, total: sql<number>`sum(${subscriptionAddons.quantity} * ${addons.amount})::int` })
@@ -68,6 +86,7 @@ export class PlanLimitsService {
         products: somar(p.plan.maxProducts, "products"),
       },
       modules: { tabs: p.plan.featureTabs, stock: p.plan.featureStock, storefront: p.plan.featureStorefront },
+      ...trial,
     };
   }
 
@@ -82,9 +101,13 @@ export class PlanLimitsService {
     }
   }
 
-  /** Recurso desligado em rota pública (vitrine, página da mesa): responde como se não existisse. */
+  /**
+   * Recurso desligado em rota pública (vitrine, página da mesa): responde como se não existisse.
+   * Teste grátis vencido também desliga tudo: toda rota pública passa por aqui.
+   */
   async moduloLigado(companyId: string, modulo: PlanModule): Promise<boolean> {
-    return (await this.efetivo(companyId)).modules[modulo];
+    const e = await this.efetivo(companyId);
+    return !e.trialExpired && e.modules[modulo];
   }
 
   /** Mesa acima do limite do plano (mesas sem número não contam). */
@@ -136,6 +159,7 @@ export class PlanLimitsService {
         .innerJoin(addons, eq(addons.id, subscriptionAddons.addonId))
         .where(eq(subscriptionAddons.companyId, companyId)),
     ]);
-    return { ...efetivo, usage: { members: m!.n, products: p!.n }, addons: pacotes };
+    const { plan, limits, modules, trialEndsAt } = efetivo;
+    return { plan, limits, modules, trialEndsAt, usage: { members: m!.n, products: p!.n }, addons: pacotes };
   }
 }

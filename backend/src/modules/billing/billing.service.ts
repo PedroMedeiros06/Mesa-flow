@@ -140,6 +140,8 @@ export class BillingService {
     const pedidos = dados.addons.filter((a) => a.quantity > 0);
 
     return this.conn.transaction(async (tx) => {
+      // Com plano definido, o teste grátis deixa de existir (e um restaurante com teste vencido volta a entrar).
+      await tx.update(companies).set({ trialEndsAt: null, trialPlanId: null }).where(eq(companies.id, companyId));
       const [s] = await tx
         .insert(subscriptions)
         .values({ companyId, ...valores })

@@ -1,5 +1,6 @@
 import { randomInt } from "node:crypto";
 import {
+  BadRequestException,
   ConflictException,
   Inject,
   Injectable,
@@ -14,15 +15,18 @@ import type {
   AdminCompanyCreated,
   adminCompanyCreateSchema,
   adminCompanyStatusSchema,
+  adminCompanyTrialSchema,
   PasswordLink,
 } from "@mesaflow/shared";
+import { TRIAL_DAYS } from "@mesaflow/shared";
 import type { z } from "zod";
 import { AuthAdmin } from "../../auth/supabase-admin.client.js";
 import { DB, type Database } from "../../db/database.module.js";
-import { companies, members, orders, subscriptionAddons, subscriptions } from "../../db/schema.js";
+import { companies, members, orders, plans, subscriptionAddons, subscriptions } from "../../db/schema.js";
 
 type CreateData = z.output<typeof adminCompanyCreateSchema>;
 type StatusData = z.output<typeof adminCompanyStatusSchema>;
+type TrialData = z.output<typeof adminCompanyTrialSchema>;
 
 function restricao(erro: unknown): string | undefined {
   const e = erro as { constraint_name?: string; constraint?: string; cause?: { constraint_name?: string; constraint?: string } };
@@ -125,6 +129,10 @@ export class AdminCompaniesService {
         district: companies.addressDistrict,
         city: companies.addressCity,
         state: companies.addressState,
+        trialEndsAt: companies.trialEndsAt,
+        trialExpired: sql<boolean>`"companies"."trial_ends_at" <= now()`,
+        hasSubscription: sql<boolean>`exists (select 1 from ${subscriptions} s where s.company_id = "companies"."id")`,
+        trialPlan: sql<string | null>`(select p.name from ${plans} p where p.id = "companies"."trial_plan_id")`,
         // Coluna da empresa citada com a tabela, para não virar a coluna de mesmo nome da subconsulta.
         membersCount: sql<number>`(select count(*)::int from ${members} m where m.company_id = "companies"."id")`,
         ordersLast30Days: sql<number>`(select count(*)::int from ${orders} o where o.company_id = "companies"."id" and o.created_at > now() - interval '30 days')`,
@@ -158,6 +166,10 @@ export class AdminCompaniesService {
               state: l.state ?? "",
             }
           : null,
+        trial:
+          l.trialEndsAt && !l.hasSubscription
+            ? { endsAt: l.trialEndsAt.toISOString(), expired: l.trialExpired, plan: l.trialPlan }
+            : null,
         membersCount: l.membersCount,
         ordersLast30Days: l.ordersLast30Days,
         lastOrderAt: l.lastOrderAt ? new Date(l.lastOrderAt).toISOString() : null,
@@ -171,6 +183,10 @@ export class AdminCompaniesService {
   }
 
   async create(dados: CreateData): Promise<AdminCompanyCreated> {
+    if (dados.trialPlanId) await this.exigirPlano(dados.trialPlanId);
+    const teste = dados.trialPlanId
+      ? { trialPlanId: dados.trialPlanId, trialEndsAt: sql`now() + make_interval(days => ${TRIAL_DAYS})` }
+      : {};
     const authUserId = await this.authAdmin.createUser(dados.ownerEmail, dados.ownerName);
     let companyId: string | undefined;
     try {
@@ -180,7 +196,12 @@ export class AdminCompaniesService {
           companyId = await this.conn.transaction(async (tx) => {
             const [c] = await tx
               .insert(companies)
-              .values({ code: String(randomInt(100000, 1000000)), name: dados.name, ...colunasEndereco(dados.address) })
+              .values({
+                code: String(randomInt(100000, 1000000)),
+                name: dados.name,
+                ...colunasEndereco(dados.address),
+                ...teste,
+              })
               .returning({ id: companies.id });
             await tx.insert(members).values({
               companyId: c!.id,
@@ -205,6 +226,34 @@ export class AdminCompaniesService {
 
     const token = await this.authAdmin.passwordToken(dados.ownerEmail).catch(() => null);
     return { company: await this.um(companyId), token };
+  }
+
+  private async exigirPlano(planId: string): Promise<void> {
+    const [p] = await this.conn.select({ id: plans.id }).from(plans).where(eq(plans.id, planId));
+    if (!p) throw new BadRequestException({ statusCode: 400, message: "Plano do teste não encontrado." });
+  }
+
+  /** Estende (ou recomeça) o teste grátis contando de agora. Restaurante com plano definido não tem teste. */
+  async setTrial(id: string, dados: TrialData): Promise<AdminCompany> {
+    await this.exigirPlano(dados.planId);
+    const [assinatura] = await this.conn
+      .select({ id: subscriptions.companyId })
+      .from(subscriptions)
+      .where(eq(subscriptions.companyId, id));
+    if (assinatura) {
+      throw new ConflictException({ statusCode: 409, message: "Este restaurante já tem plano definido na Cobrança." });
+    }
+    const [c] = await this.conn
+      .update(companies)
+      .set({
+        trialPlanId: dados.planId,
+        trialEndsAt: sql`now() + make_interval(days => ${dados.days})`,
+        updatedAt: new Date(),
+      })
+      .where(eq(companies.id, id))
+      .returning({ id: companies.id });
+    if (!c) throw naoEncontrado();
+    return this.um(id);
   }
 
   async setStatus(id: string, dados: StatusData): Promise<AdminCompany> {

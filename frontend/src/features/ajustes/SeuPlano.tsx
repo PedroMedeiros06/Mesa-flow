@@ -22,6 +22,13 @@ export function SeuPlano() {
   return (
     <Comanda como="section" aria-label="Seu plano">
       <h2>Seu plano{p.plan && `: ${p.plan}`}</h2>
+      {p.trialEndsAt && (
+        <p className="suave">
+          Teste grátis até{" "}
+          {new Date(p.trialEndsAt).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}.
+          Durante o teste valem os limites abaixo.
+        </p>
+      )}
       {!p.plan ? (
         <p className="suave">Sem plano definido: todas as partes do sistema estão liberadas, sem limite.</p>
       ) : (

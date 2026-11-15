@@ -35,8 +35,8 @@ type Pessoa = {
   identity: MemberIdentity;
 };
 
-const empresaA = { id: "11111111-1111-4111-8111-111111111111", code: "100001", name: "Cantina A", serviceFeeBps: 1000, modules: { tabs: true, stock: true, storefront: true } };
-const empresaB = { id: "22222222-2222-4222-8222-222222222222", code: "200002", name: "Bistrô B", serviceFeeBps: 1000, modules: { tabs: true, stock: true, storefront: true } };
+const empresaA = { id: "11111111-1111-4111-8111-111111111111", code: "100001", name: "Cantina A", serviceFeeBps: 1000, modules: { tabs: true, stock: true, storefront: true }, trialEndsAt: null };
+const empresaB = { id: "22222222-2222-4222-8222-222222222222", code: "200002", name: "Bistrô B", serviceFeeBps: 1000, modules: { tabs: true, stock: true, storefront: true }, trialEndsAt: null };
 
 function pessoa(
   id: string,
@@ -80,7 +80,9 @@ const admin: AdminProfile = {
 };
 const adminAuthId = "cccc0000-0000-4000-8000-000000000099";
 
-const pessoas = [donoA, caixaA, garcomA, donoB, bloqueadoB];
+const empresaC = { ...empresaB, id: "33333333-3333-4333-8333-333333333333", code: "300003", name: "Teste C" };
+const testeVencidoC = pessoa("cccc0000-0000-4000-8000-000000000007", empresaC, "owner", [], { trialExpired: true });
+const pessoas = [donoA, caixaA, garcomA, donoB, bloqueadoB, testeVencidoC];
 
 class IdentidadesEmMemoria extends IdentityRepository {
   async findLoginEmail(code: string, cpf: string) {
@@ -234,6 +236,18 @@ describe("autenticação e permissões", () => {
 
     it("restaurante bloqueado leva 403 mesmo com token válido", async () => {
       expect((await pedidos(bloqueadoB)).status).toBe(403);
+    });
+
+    it("teste grátis vencido: login e token válido levam 403 com mensagem própria", async () => {
+      const login = await http()
+        .post("/api/auth/login")
+        .send({ companyCode: testeVencidoC.companyCode, cpf: testeVencidoC.cpf, password: "senha-certa" })
+        .expect(403);
+      expect(login.body.message).toMatch(/teste grátis/);
+      expect(login.body.message).not.toMatch(/bloqueado/);
+      const res = await pedidos(testeVencidoC);
+      expect(res.status).toBe(403);
+      expect(res.body.message).toMatch(/teste grátis/);
     });
   });
 

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { isPermission, type AdminProfile, type MemberProfile } from "@mesaflow/shared";
 import { DB, type Database } from "../db/database.module.js";
 import { companies, members, plans, platformAdmins, subscriptions } from "../db/schema.js";
@@ -9,6 +9,18 @@ export interface MemberIdentity {
   memberActive: boolean;
   companyActive: boolean;
   blockedReason: string | null;
+  /** Teste grátis acabou sem plano definido. */
+  trialExpired?: boolean;
+}
+
+/** Por que o membro não pode entrar agora (login e guards usam a mesma regra). null = pode. */
+export function motivoBloqueio(identity: MemberIdentity): string | null {
+  if (!identity.companyActive) {
+    return identity.blockedReason ? `Restaurante bloqueado: ${identity.blockedReason}` : "Restaurante bloqueado.";
+  }
+  if (identity.trialExpired) return "O teste grátis do restaurante acabou. Fale com a MesaFlow para escolher um plano.";
+  if (!identity.memberActive) return "Seu acesso foi bloqueado pelo restaurante.";
+  return null;
 }
 
 // Consultas de identidade usadas pelo login e pelos guards.
@@ -50,16 +62,24 @@ export class DrizzleIdentityRepository extends IdentityRepository {
         tabs: plans.featureTabs,
         stock: plans.featureStock,
         storefront: plans.featureStorefront,
+        assinatura: subscriptions.companyId,
+        emTeste: sql<boolean>`${companies.trialEndsAt} > now()`,
       })
       .from(members)
       .innerJoin(companies, eq(companies.id, members.companyId))
       .leftJoin(subscriptions, eq(subscriptions.companyId, companies.id))
-      .leftJoin(plans, eq(plans.id, subscriptions.planId))
+      // Plano em vigor: o da assinatura; sem assinatura, o do teste grátis (mesma regra de PlanLimitsService).
+      .leftJoin(
+        plans,
+        sql`${plans.id} = case when ${subscriptions.companyId} is null and ${companies.trialEndsAt} is not null
+          then ${companies.trialPlanId} else ${subscriptions.planId} end`,
+      )
       .where(eq(members.authUserId, authUserId))
       .limit(1);
     if (!row) return null;
     const { member, company } = row;
     const modules = { tabs: row.tabs ?? true, stock: row.stock ?? true, storefront: row.storefront ?? true };
+    const teste = !row.assinatura && company.trialEndsAt !== null;
     return {
       profile: {
         kind: "member",
@@ -71,11 +91,19 @@ export class DrizzleIdentityRepository extends IdentityRepository {
           // Chaves desconhecidas no banco são ignoradas, nunca viram acesso.
           permissions: member.permissions.filter(isPermission),
         },
-        company: { id: company.id, code: company.code, name: company.name, serviceFeeBps: company.serviceFeeBps, modules },
+        company: {
+          id: company.id,
+          code: company.code,
+          name: company.name,
+          serviceFeeBps: company.serviceFeeBps,
+          modules,
+          trialEndsAt: teste ? company.trialEndsAt!.toISOString() : null,
+        },
       },
       memberActive: member.status === "active",
       companyActive: company.status === "active",
       blockedReason: company.blockedReason,
+      trialExpired: teste && !row.emTeste,
     };
   }
 

@@ -3,13 +3,16 @@ import {
   adminCompanyCreatedSchema,
   adminCompanyCreateSchema,
   adminCompanySchema,
+  adminPlanSchema,
   passwordLinkSchema,
+  TRIAL_DAYS,
   type AdminCompany,
+  type AdminPlan,
 } from "@mesaflow/shared";
 import { mascaraCpf } from "@/lib/formato";
 import { ApiErro } from "@/lib/http";
 import { sessao } from "@/lib/sessao";
-import { Aviso, Botao, Campo, classeBotao, Dialogo, Etiqueta } from "@/ui/componentes";
+import { Aviso, Botao, Campo, classeBotao, Dialogo, Etiqueta, Marcador, Seletor } from "@/ui/componentes";
 import { errosPorCampo, type ErrosCampos } from "../acesso/erros";
 import { PedirMotivo } from "../mesas/PedirMotivo";
 import { linkDeSenha } from "../equipe/api";
@@ -26,11 +29,27 @@ const corpo = (method: string, dados: unknown): RequestInit => ({
 const mensagem = (falha: unknown, padrao: string) => (falha instanceof ApiErro ? falha.message : padrao);
 
 const data = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "numeric", month: "short", year: "numeric" });
+const diaHora = (iso: string) =>
+  new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+/** Plano sugerido para o teste: o Completo, se existir; senão o último da lista (o mais completo). */
+const planoDoTeste = (planos: AdminPlan[]) => planos.find((p) => p.name.toLowerCase() === "completo") ?? planos.at(-1) ?? null;
+
+function usePlanos() {
+  const [planos, setPlanos] = useState<AdminPlan[] | null>(null);
+  useEffect(() => {
+    pedir("/admin/plans")
+      .then((r) => setPlanos(adminPlanSchema.array().parse(r)))
+      .catch(() => setPlanos([]));
+  }, []);
+  return planos;
+}
 
 type Aberto =
   | { tipo: "novo" }
   | { tipo: "link"; empresa: AdminCompany; token: string | null }
   | { tipo: "bloquear"; empresa: AdminCompany }
+  | { tipo: "teste"; empresa: AdminCompany }
   | null;
 
 /** Erros "address.cep" (cadastro) ou "cep" (edição) viram { cep: "..." }. */
@@ -125,6 +144,13 @@ export function Restaurantes() {
                 <span className="suave">{c.owner ? `${c.owner.name} · ${c.owner.email}` : "Sem dono cadastrado"}</span>
                 <span className="suave">{c.address ? enderecoEmLinha(c.address) : "Sem endereço cadastrado"}</span>
                 {c.status === "blocked" && c.blockedReason && <span className="admin-motivo">Motivo: {c.blockedReason}</span>}
+                {c.trial && (
+                  <span className={c.trial.expired ? "admin-motivo" : "suave"}>
+                    {c.trial.expired
+                      ? `Teste grátis acabou em ${diaHora(c.trial.endsAt)}: fora do ar até você definir o plano na Cobrança ou estender o teste.`
+                      : `Teste grátis${c.trial.plan ? ` (${c.trial.plan})` : ""} até ${diaHora(c.trial.endsAt)}`}
+                  </span>
+                )}
               </div>
               <div className="admin-uso">
                 <span>
@@ -152,6 +178,16 @@ export function Restaurantes() {
                   </>
                 ) : (
                   <>
+                    {c.trial && (
+                      <Etiqueta tom={c.trial.expired ? "brasa" : "ambar"} icone={c.trial.expired ? "alerta" : undefined}>
+                        {c.trial.expired ? "Teste acabou" : "Em teste"}
+                      </Etiqueta>
+                    )}
+                    {c.trial && (
+                      <Botao variante="contorno" pequeno onClick={() => setAberto({ tipo: "teste", empresa: c })}>
+                        Estender teste
+                      </Botao>
+                    )}
                     {c.owner && (
                       <Botao
                         variante="claro"
@@ -186,6 +222,16 @@ export function Restaurantes() {
       {aberto?.tipo === "link" && (
         <LinkDono empresa={aberto.empresa} token={aberto.token} aoGerarDeNovo={() => void gerarLink(aberto.empresa)} aoFechar={() => setAberto(null)} />
       )}
+      {aberto?.tipo === "teste" && (
+        <EstenderTeste
+          empresa={aberto.empresa}
+          aoFechar={() => setAberto(null)}
+          aoSalvar={() => {
+            setAberto(null);
+            void carregar();
+          }}
+        />
+      )}
       {aberto?.tipo === "bloquear" && (
         <PedirMotivo
           titulo={`Bloquear ${aberto.empresa.name}`}
@@ -213,6 +259,10 @@ function NovoRestaurante({ aoFechar, aoCriar }: { aoFechar: () => void; aoCriar:
   const [cpf, setCpf] = useState("");
   const [email, setEmail] = useState("");
   const [endereco, setEndereco] = useState<Endereco>(enderecoVazio);
+  const planos = usePlanos();
+  const [comTeste, setComTeste] = useState(true);
+  const [planoTeste, setPlanoTeste] = useState<string | null>(null);
+  const planoTesteId = planoTeste ?? (planos ? planoDoTeste(planos)?.id ?? null : null);
   const [errosEnd, setErrosEnd] = useState<Partial<Record<keyof Endereco, string>>>({});
   const [erros, setErros] = useState<ErrosCampos<CampoNovo>>({});
   const [erro, setErro] = useState<string | null>(null);
@@ -221,7 +271,18 @@ function NovoRestaurante({ aoFechar, aoCriar }: { aoFechar: () => void; aoCriar:
   async function criar(e: FormEvent) {
     e.preventDefault();
     setErro(null);
-    const dados = { name: nome, ownerName: dono, ownerCpf: cpf, ownerEmail: email, address: endereco };
+    if (comTeste && !planoTesteId) {
+      setErro("Escolha o plano do teste grátis, ou desmarque o teste.");
+      return;
+    }
+    const dados = {
+      name: nome,
+      ownerName: dono,
+      ownerCpf: cpf,
+      ownerEmail: email,
+      address: endereco,
+      trialPlanId: comTeste ? planoTesteId : null,
+    };
     const valido = adminCompanyCreateSchema.safeParse(dados);
     if (!valido.success) {
       const issues = valido.error.issues.map((i) => ({ path: i.path.join("."), message: i.message }));
@@ -261,6 +322,21 @@ function NovoRestaurante({ aoFechar, aoCriar }: { aoFechar: () => void; aoCriar:
         />
         <Campo rotulo="E-mail do dono" type="email" value={email} onChange={(e) => setEmail(e.target.value)} erro={erros.ownerEmail} />
         <CamposEndereco valor={endereco} aoMudar={setEndereco} erros={errosEnd} />
+        <Marcador
+          rotulo={`Começar com teste grátis de ${TRIAL_DAYS} dias`}
+          ajuda="No fim do prazo, se você não tiver definido o plano na Cobrança, o restaurante fica fora do ar (nada é apagado)."
+          checked={comTeste}
+          onChange={(e) => setComTeste(e.target.checked)}
+        />
+        {comTeste && planos && planos.length > 0 && (
+          <Seletor rotulo="Plano usado no teste" value={planoTesteId ?? ""} onChange={(e) => setPlanoTeste(e.target.value)}>
+            {planos.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </Seletor>
+        )}
         <p className="suave">O código de acesso é sorteado. Depois de cadastrar, você manda o link para o dono criar a senha.</p>
         <div className="dialogo-acoes">
           <Botao variante="claro" onClick={aoFechar}>
@@ -268,6 +344,62 @@ function NovoRestaurante({ aoFechar, aoCriar }: { aoFechar: () => void; aoCriar:
           </Botao>
           <Botao type="submit" carregando={enviando} textoCarregando="Cadastrando...">
             Cadastrar e gerar link
+          </Botao>
+        </div>
+      </form>
+    </Dialogo>
+  );
+}
+
+function EstenderTeste({ empresa, aoFechar, aoSalvar }: { empresa: AdminCompany; aoFechar: () => void; aoSalvar: () => void }) {
+  const planos = usePlanos();
+  const [planoId, setPlanoId] = useState<string | null>(null);
+  const [dias, setDias] = useState(String(TRIAL_DAYS));
+  const [erro, setErro] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const atual = planos?.find((p) => p.name === empresa.trial?.plan) ?? (planos ? planoDoTeste(planos) : null);
+  const escolhido = planoId ?? atual?.id ?? "";
+
+  async function salvar(e: FormEvent) {
+    e.preventDefault();
+    const days = /^\d{1,2}$/.test(dias) ? Number(dias) : NaN;
+    if (!(days >= 1 && days <= 30)) return setErro("Use de 1 a 30 dias.");
+    if (!escolhido) return setErro("Escolha o plano do teste.");
+    setErro(null);
+    setEnviando(true);
+    try {
+      await pedir(`/admin/companies/${empresa.id}/trial`, corpo("PUT", { planId: escolhido, days }));
+      aoSalvar();
+    } catch (falha) {
+      setErro(mensagem(falha, "Não foi possível estender o teste."));
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <Dialogo aberto aoFechar={aoFechar} titulo={`Teste grátis: ${empresa.name}`}>
+      <form onSubmit={salvar} noValidate className="admin-form">
+        {erro && <Aviso>{erro}</Aviso>}
+        <p>
+          {empresa.trial?.expired ? "O teste acabou" : "O teste vai"} até {empresa.trial ? diaHora(empresa.trial.endsAt) : "-"}. O novo prazo
+          conta a partir de agora.
+        </p>
+        <Campo rotulo="Dias de teste a partir de agora" inputMode="numeric" value={dias} onChange={(e) => setDias(e.target.value)} />
+        {planos && planos.length > 0 && (
+          <Seletor rotulo="Plano usado no teste" value={escolhido} onChange={(e) => setPlanoId(e.target.value)}>
+            {planos.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </Seletor>
+        )}
+        <div className="dialogo-acoes">
+          <Botao variante="claro" onClick={aoFechar}>
+            Voltar
+          </Botao>
+          <Botao type="submit" carregando={enviando} textoCarregando="Salvando...">
+            Estender teste
           </Botao>
         </div>
       </form>

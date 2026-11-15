@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, UseGuards } from "@nestjs/common";
-import { addressSchema, adminCompanyCreateSchema, adminCompanyStatusSchema } from "@mesaflow/shared";
+import { addressSchema, adminCompanyCreateSchema, adminCompanyStatusSchema, adminCompanyTrialSchema } from "@mesaflow/shared";
 import type { z } from "zod";
 import { AdminGuard } from "../../auth/guards.js";
 import { ZodValidationPipe } from "../../common/zod-validation.pipe.js";
@@ -34,6 +34,14 @@ export class AdminCompaniesController {
     @Body(new ZodValidationPipe(adminCompanyStatusSchema)) body: z.output<typeof adminCompanyStatusSchema>,
   ) {
     return this.companies.setStatus(companyId, body);
+  }
+
+  @Put(":id/trial")
+  setTrial(
+    @Param("id", id) companyId: string,
+    @Body(new ZodValidationPipe(adminCompanyTrialSchema)) body: z.output<typeof adminCompanyTrialSchema>,
+  ) {
+    return this.companies.setTrial(companyId, body);
   }
 
   @Put(":id/address")

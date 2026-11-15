@@ -52,6 +52,8 @@ export const adminCompanySchema = z.object({
       state: z.string(),
     })
     .nullable(),
+  /** Teste grátis: só aparece enquanto o restaurante não tem plano definido na Cobrança. */
+  trial: z.object({ endsAt: z.string(), expired: z.boolean(), plan: z.string().nullable() }).nullable(),
   membersCount: z.number().int(),
   /** Pedidos (balcão, vitrine e rodadas de mesa) nos últimos 30 dias: mostra quem está usando. */
   ordersLast30Days: z.number().int(),
@@ -70,6 +72,8 @@ export const adminCompanyCreateSchema = z.object({
     .toLowerCase()
     .pipe(z.email("E-mail inválido").max(254)),
   address: addressSchema,
+  /** Plano usado no teste grátis de 7 dias. null = sem teste (restaurante fica sem limite até definir o plano). */
+  trialPlanId: z.uuid().nullable().default(null),
 });
 export type AdminCompanyCreateInput = z.input<typeof adminCompanyCreateSchema>;
 
@@ -100,3 +104,10 @@ export const adminOverviewSchema = z.object({
   activeWithoutAddress: z.number().int(),
 });
 export type AdminOverview = z.infer<typeof adminOverviewSchema>;
+
+/** Admin: estende (ou recomeça) o teste grátis contando a partir de agora. */
+export const adminCompanyTrialSchema = z.object({
+  planId: z.uuid("Escolha o plano do teste"),
+  days: z.number().int().min(1, "Mínimo 1 dia").max(30, "Máximo 30 dias"),
+});
+export type AdminCompanyTrialInput = z.infer<typeof adminCompanyTrialSchema>;
