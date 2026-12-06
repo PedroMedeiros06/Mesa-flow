@@ -17,7 +17,8 @@
     "test": "npm run build:shared && npm run test -ws",
     "check": "npm run typecheck && npm run test && npm run build",
     "dev:backend": "npm run build:shared && npm run dev -w @mesaflow/backend",
-    "dev:frontend": "npm run build:shared && npm run dev -w @mesaflow/frontend"
+    "dev:frontend": "npm run build:shared && npm run dev -w @mesaflow/frontend",
+    "pacote": "npm run build && node backend/scripts/pacote.mjs"
   },
   "devDependencies": {
     "typescript": "~5.9.3",

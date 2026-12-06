@@ -11,6 +11,9 @@ export default defineConfig({
     // O primeiro teste de cada arquivo paga o aquecimento do Postgres em memória; com a máquina
     // ocupada (npm run check), passava dos 5 s padrão e falhava sem erro de lógica.
     testTimeout: 30_000,
+    // Cada Postgres em memória ocupa centenas de MB; com um worker por núcleo os processos
+    // morriam sem memória ("Worker exited unexpectedly"). Dois de cada vez passam sempre.
+    maxWorkers: 2,
     env: {
       SUPABASE_URL: "https://teste.supabase.co",
       SUPABASE_PUBLISHABLE_KEY: "sb_publishable_teste",

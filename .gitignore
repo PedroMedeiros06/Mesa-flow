@@ -14,3 +14,6 @@ coverage/
 
 # Esboços do brainstorming (servidor local de mockups)
 .superpowers/
+
+# Pacote para a hospedagem (npm run pacote)
+publicar/
