@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { AuthModule } from "./auth/auth.module.js";
+import { BackupModule } from "./backup/backup.module.js";
 import { DatabaseModule } from "./db/database.module.js";
 import { CatalogModule } from "./modules/catalog/catalog.module.js";
 import { AdminModule } from "./modules/admin/admin.module.js";
@@ -17,6 +18,6 @@ import { TableQrModule } from "./modules/table-qr/table-qr.module.js";
 import { TabsModule } from "./modules/tabs/tabs.module.js";
 
 @Module({
-  imports: [DatabaseModule, AuthModule, PlanLimitsModule, HealthModule, CatalogModule, StockModule, OrdersModule, StorefrontModule, TabsModule, TableQrModule, MembersModule, DashboardModule, CompaniesModule, AdminModule, BillingModule, PlansModule],
+  imports: [DatabaseModule, AuthModule, BackupModule, PlanLimitsModule, HealthModule, CatalogModule, StockModule, OrdersModule, StorefrontModule, TabsModule, TableQrModule, MembersModule, DashboardModule, CompaniesModule, AdminModule, BillingModule, PlansModule],
 })
 export class AppModule {}

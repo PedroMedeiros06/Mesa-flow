@@ -7,6 +7,8 @@ export const healthResponseSchema = z.object({
   version: z.string(),
   time: z.iso.datetime(),
   database: z.enum(["ok", "down", "not_configured"]),
+  // Backup diário: "late" = mais de 36 horas sem backup; "off" = desligado (sem BACKUP_DIR).
+  backup: z.enum(["ok", "late", "off"]).optional(),
 });
 
 export type HealthResponse = z.infer<typeof healthResponseSchema>;

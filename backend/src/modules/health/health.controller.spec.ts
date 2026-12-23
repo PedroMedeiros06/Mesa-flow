@@ -27,5 +27,6 @@ describe("GET /api/health", () => {
     expect(health.status).toBe("ok");
     // Os testes rodam sem banco; com DATABASE_URL o valor seria "ok".
     expect(health.database).toBe(process.env.DATABASE_URL ? "ok" : "not_configured");
+    expect(health.backup).toBe("off");
   });
 });

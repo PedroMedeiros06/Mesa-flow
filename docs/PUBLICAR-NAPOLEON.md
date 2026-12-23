@@ -1,6 +1,6 @@
 # Publicar na Napoleon (cPanel, Setup Node.js App)
 
-A versão de demonstração roda como uma única aplicação Node, que entrega o site (build do Vite) e a API em `/api`. O banco, o login e as fotos continuam no Supabase por enquanto. A troca para o PostgreSQL da Napoleon é uma etapa separada.
+A versão de demonstração roda como uma única aplicação Node, que entrega o site (build do Vite) e a API em `/api`. O banco, o login e as fotos continuam no Supabase por enquanto. A Napoleon só oferece MySQL (MariaDB), e o MesaFlow usa PostgreSQL; por isso o banco fica no Supabase.
 
 A Napoleon não tem SSH. Todo envio de arquivo passa pelo Gerenciador de Arquivos do cPanel.
 
@@ -48,6 +48,7 @@ Em **Environment variables**, cadastre os valores do `.env` local. Digite você 
 | `SUPABASE_SECRET_KEY` | igual ao `.env` |
 | `FRONTEND_URL` | `https://<subdomínio>` |
 | `TRUST_PROXY` | `1` |
+| `BACKUP_DIR` | `/home/<usuário>/backups-mesaflow` (liga o backup diário, veja `docs/BACKUP.md`) |
 
 Não cadastre `PORT`: o Passenger define sozinho. Salve e clique em **Restart**.
 
@@ -56,7 +57,7 @@ Não cadastre `PORT`: o Passenger define sozinho. Salve e clique em **Restart**.
 Faça as conferências nesta ordem:
 
 1. Abra `https://<subdomínio>/api/health`.
-   - `"database":"up"` quer dizer que a API alcança o Supabase.
+   - `"database":"ok"` quer dizer que a API alcança o Supabase.
    - `"down"` quer dizer uma de duas coisas. Ou o projeto do Supabase está pausado (restaure no painel do Supabase), ou a Napoleon bloqueia conexões de saída na porta 5432. No segundo caso, peça ao suporte para liberar TCP de saída para `aws-1-sa-east-1.pooler.supabase.com` na porta 5432.
 2. Abra `https://<subdomínio>/`. A página inicial deve carregar com os planos.
 3. Abra `https://<subdomínio>/admin` e entre como admin.

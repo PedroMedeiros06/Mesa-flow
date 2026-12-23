@@ -14,6 +14,8 @@
     "db:migrate": "drizzle-kit migrate",
     "seed:admin": "node --env-file=../.env scripts/seed.mjs admin",
     "seed:restaurante": "node --env-file=../.env scripts/seed.mjs restaurante",
+    "backup:conferir": "npm run build && node scripts/restaurar-backup.mjs --conferir",
+    "backup:restaurar": "npm run build && node --env-file=../.env scripts/restaurar-backup.mjs",
     "storage:setup": "node --env-file=../.env scripts/storage-setup.mjs"
   },
   "dependencies": {

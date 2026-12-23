@@ -1,0 +1,26 @@
+# Aviso de queda: confere o site no ar a cada 30 minutos. Detalhes em docs/BACKUP.md.
+name: Vigia
+
+on:
+  schedule:
+    # Fora dos minutos 00 e 30, quando a fila do GitHub atrasa mais.
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: vigia
+
+jobs:
+  conferir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: node .github/scripts/vigia.mjs
+        env:
+          HEALTH_URL: https://mesaflow.prismelstudio.com.br/api/health
+          GITHUB_TOKEN: ${{ github.token }}
