@@ -700,14 +700,13 @@ function EscolherMesa({
         {!mesas && !erro && <p className="suave">Carregando as mesas...</p>}
         {mesas && mesas.length === 0 && <p className="suave">Não há outra mesa aberta. Abra a mesa de destino primeiro.</p>}
         {mesas && mesas.length > 0 && (
-          <Seletor rotulo="Mesa de destino" value={escolhida} onChange={(e) => setEscolhida(e.target.value)}>
-            <option value="">Escolha</option>
-            {mesas.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.label} ({formatMoney(m.totals.totalCents)})
-              </option>
-            ))}
-          </Seletor>
+          <Seletor
+            rotulo="Mesa de destino"
+            valor={escolhida}
+            aoMudar={setEscolhida}
+            placeholder="Escolha a mesa"
+            opcoes={mesas.map((m) => ({ valor: m.id, nome: `${m.label} (${formatMoney(m.totals.totalCents)})` }))}
+          />
         )}
       </div>
     </Dialogo>

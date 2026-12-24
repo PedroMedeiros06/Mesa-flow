@@ -201,13 +201,13 @@ export function EditorProduto({
         {recemCriado && <Aviso tom="info">Produto criado. Agora você pode adicionar fotos.</Aviso>}
 
         <div className="editor-grade">
-          <Seletor rotulo="Categoria" value={categoriaId} onChange={(e) => setCategoriaId(e.target.value)} erro={erros.categoryId}>
-            {categorias.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </Seletor>
+          <Seletor
+            rotulo="Categoria"
+            valor={categoriaId}
+            aoMudar={setCategoriaId}
+            erro={erros.categoryId}
+            opcoes={categorias.map((c) => ({ valor: c.id, nome: c.name }))}
+          />
           <Campo
             rotulo="Preço"
             inputMode="decimal"
@@ -311,17 +311,12 @@ export function EditorProduto({
                 <div className="ficha-item" key={f.chave}>
                   <Seletor
                     rotulo={`Ingrediente ${i + 1}`}
-                    value={f.ingredienteId}
-                    onChange={(e) => mudarFicha(f.chave, { ingredienteId: e.target.value })}
-                  >
-                    {opcoes
+                    valor={f.ingredienteId}
+                    aoMudar={(ingredienteId) => mudarFicha(f.chave, { ingredienteId })}
+                    opcoes={opcoes
                       .filter((o) => o.id === f.ingredienteId || !ficha.some((x) => x.ingredienteId === o.id))
-                      .map((o) => (
-                        <option key={o.id} value={o.id}>
-                          {o.name}
-                        </option>
-                      ))}
-                  </Seletor>
+                      .map((o) => ({ valor: o.id, nome: o.name }))}
+                  />
                   <Campo
                     rotulo={`Quantidade (${unidadeDe(f.ingredienteId)})`}
                     inputMode="decimal"

@@ -3,17 +3,15 @@ import {
   deliveryAreasInputSchema,
   parseMoney,
   splitDistricts,
-  UFS,
   type DeliveryArea,
   type DeliverySettings,
   type OnExistingArea,
 } from "@mesaflow/shared";
 import { opcaoIgual } from "@/lib/busca";
-import { carregarCidades, type CidadesPorEstado } from "@/lib/cidades";
+import { carregarCidades, OPCOES_UF, type CidadesPorEstado } from "@/lib/cidades";
 import { ApiErro } from "@/lib/http";
-import { Aviso, Botao, Campo, CampoArea, Comanda, Etiqueta, Marcador, Seletor } from "@/ui/componentes";
+import { Aviso, Botao, Campo, CampoArea, Comanda, Etiqueta, Marcador, Seletor, SeletorBusca } from "@/ui/componentes";
 import { Icone } from "@/ui/Icone";
-import { SeletorBusca } from "@/ui/SeletorBusca";
 import { errosPorCampo, type ErrosCampos } from "../acesso/erros";
 import { apiEntrega } from "./api";
 import { EditorBairro } from "./EditorBairro";
@@ -251,14 +249,7 @@ function CadastrarBairros({
       >
         <h2>Cadastrar bairros</h2>
         <div className="entrega-cidade">
-          <Seletor rotulo="Estado" value={uf} onChange={(e) => trocarEstado(e.target.value)} erro={erros.state}>
-            <option value="">UF</option>
-            {UFS.map((u) => (
-              <option key={u} value={u}>
-                {u}
-              </option>
-            ))}
-          </Seletor>
+          <Seletor rotulo="Estado" valor={uf} aoMudar={trocarEstado} erro={erros.state} placeholder="UF" opcoes={OPCOES_UF} />
           <SeletorBusca
             rotulo="Cidade"
             valor={cidade}

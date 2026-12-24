@@ -1,3 +1,8 @@
+import { UFS } from "@mesaflow/shared";
+
+/** Estados para o Seletor. */
+export const OPCOES_UF = UFS.map((uf) => ({ valor: uf, nome: uf }));
+
 /** Cidades de cada estado, do IBGE (frontend/scripts/baixar-cidades.mjs). */
 export type CidadesPorEstado = Record<string, string[]>;
 

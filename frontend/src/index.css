@@ -146,6 +146,41 @@ textarea {
   color: inherit;
 }
 
+/* Texto selecionado: laranja da marca, no lugar do azul do navegador. */
+::selection {
+  background: var(--laranja);
+  color: var(--sobre-cor);
+}
+
+/* Barra de rolagem fina, sem trilho nem setinhas, em qualquer parte do sistema. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-button {
+  display: none;
+}
+::-webkit-scrollbar-thumb {
+  /* A borda transparente deixa a barra com 4 px, mas fácil de pegar com o mouse. */
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--tinta-2) 55%, transparent) content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--tinta-2) content-box;
+}
+/* Firefox não conhece as regras acima. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--tinta-2) 55%, transparent) transparent;
+  }
+}
+
 :focus-visible {
   outline: 3px solid var(--foco);
   outline-offset: 2px;

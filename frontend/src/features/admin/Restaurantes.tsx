@@ -329,13 +329,12 @@ function NovoRestaurante({ aoFechar, aoCriar }: { aoFechar: () => void; aoCriar:
           onChange={(e) => setComTeste(e.target.checked)}
         />
         {comTeste && planos && planos.length > 0 && (
-          <Seletor rotulo="Plano usado no teste" value={planoTesteId ?? ""} onChange={(e) => setPlanoTeste(e.target.value)}>
-            {planos.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </Seletor>
+          <Seletor
+            rotulo="Plano usado no teste"
+            valor={planoTesteId ?? ""}
+            aoMudar={setPlanoTeste}
+            opcoes={planos.map((p) => ({ valor: p.id, nome: p.name }))}
+          />
         )}
         <p className="suave">O código de acesso é sorteado. Depois de cadastrar, você manda o link para o dono criar a senha.</p>
         <div className="dialogo-acoes">
@@ -386,13 +385,12 @@ function EstenderTeste({ empresa, aoFechar, aoSalvar }: { empresa: AdminCompany;
         </p>
         <Campo rotulo="Dias de teste a partir de agora" inputMode="numeric" value={dias} onChange={(e) => setDias(e.target.value)} />
         {planos && planos.length > 0 && (
-          <Seletor rotulo="Plano usado no teste" value={escolhido} onChange={(e) => setPlanoId(e.target.value)}>
-            {planos.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </Seletor>
+          <Seletor
+            rotulo="Plano usado no teste"
+            valor={escolhido}
+            aoMudar={setPlanoId}
+            opcoes={planos.map((p) => ({ valor: p.id, nome: p.name }))}
+          />
         )}
         <div className="dialogo-acoes">
           <Botao variante="claro" onClick={aoFechar}>

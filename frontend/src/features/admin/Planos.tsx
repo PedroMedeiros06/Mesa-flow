@@ -650,13 +650,15 @@ function EditorAdicional({
           autoFocus
         />
         <div className="plano-limites-campos">
-          <Seletor rotulo="O que aumenta" value={recurso} onChange={(e) => setRecurso(e.target.value as PlanResource)}>
-            {PLAN_RESOURCES.map((r) => (
-              <option key={r} value={r}>
-                {PLAN_RESOURCE_LABELS[r].plural[0]!.toUpperCase() + PLAN_RESOURCE_LABELS[r].plural.slice(1)}
-              </option>
-            ))}
-          </Seletor>
+          <Seletor
+            rotulo="O que aumenta"
+            valor={recurso}
+            aoMudar={setRecurso}
+            opcoes={PLAN_RESOURCES.map((r) => ({
+              valor: r,
+              nome: PLAN_RESOURCE_LABELS[r].plural[0]!.toUpperCase() + PLAN_RESOURCE_LABELS[r].plural.slice(1),
+            }))}
+          />
           <Campo
             rotulo="Quanto cada pacote aumenta"
             inputMode="numeric"

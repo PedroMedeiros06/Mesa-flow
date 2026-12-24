@@ -80,17 +80,12 @@ export function EditorIngrediente({
         <Campo rotulo="Nome" value={nome} onChange={(e) => setNome(e.target.value)} erro={erros.name} placeholder="Ex.: Muçarela" autoFocus />
         <Seletor
           rotulo="Unidade"
-          value={unidade}
-          onChange={(e) => setUnidade(e.target.value as Unit)}
+          valor={unidade}
+          aoMudar={setUnidade}
           erro={erros.unit}
           ajuda={ingrediente ? "Só muda com o estoque zerado e fora das fichas técnicas." : "Como você compra e conta este ingrediente."}
-        >
-          {UNITS.map((u) => (
-            <option key={u} value={u}>
-              {UNIT_LABELS[u]} ({u})
-            </option>
-          ))}
-        </Seletor>
+          opcoes={UNITS.map((u) => ({ valor: u, nome: `${UNIT_LABELS[u]} (${u})` }))}
+        />
         {!ingrediente && (
           <Campo
             rotulo={`Quanto tem agora (${unidade})`}

@@ -6,11 +6,13 @@ import {
   type InputHTMLAttributes,
   type ReactNode,
   type Ref,
-  type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from "react";
 import { Link } from "react-router";
 import { Icone, type NomeIcone } from "./Icone";
+
+export { Seletor } from "./Seletor";
+export { SeletorBusca } from "./SeletorBusca";
 
 /* ---------- marca ---------- */
 
@@ -133,28 +135,6 @@ export function CampoArea({
     <div className="campo">
       <label htmlFor={id}>{rotulo}</label>
       <textarea id={id} aria-invalid={erro ? true : undefined} aria-describedby={descricaoDe(id, ajuda, erro)} {...resto} />
-      <Rodape id={id} ajuda={ajuda} erro={erro} />
-    </div>
-  );
-}
-
-export function Seletor({
-  rotulo,
-  ajuda,
-  erro,
-  children,
-  ...resto
-}: SelectHTMLAttributes<HTMLSelectElement> & { rotulo: string; ajuda?: ReactNode; erro?: string }) {
-  const id = useId();
-  return (
-    <div className="campo">
-      <label htmlFor={id}>{rotulo}</label>
-      <span className="seletor">
-        <select id={id} aria-invalid={erro ? true : undefined} aria-describedby={descricaoDe(id, ajuda, erro)} {...resto}>
-          {children}
-        </select>
-        <Icone nome="abrir" tamanho={18} />
-      </span>
       <Rodape id={id} ajuda={ajuda} erro={erro} />
     </div>
   );

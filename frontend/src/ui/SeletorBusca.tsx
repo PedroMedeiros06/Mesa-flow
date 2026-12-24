@@ -1,6 +1,7 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { filtrarOpcoes, opcaoIgual } from "@/lib/busca";
 import { Icone } from "./Icone";
+import { ListaOpcoes } from "./ListaOpcoes";
 
 /**
  * Campo para escolher numa lista longa: abre com todas as opções e filtra enquanto a pessoa digita, sem ligar
@@ -29,23 +30,17 @@ export function SeletorBusca({
   vazio?: string;
 }) {
   const id = useId();
+  const campo = useRef<HTMLInputElement>(null);
   const [querAberto, setAberto] = useState(false);
   const aberto = querAberto && !disabled && opcoes.length > 0;
   /** Só filtra depois que a pessoa digita: ao abrir com uma opção já escolhida, mostra a lista inteira. */
   const [digitou, setDigitou] = useState(false);
   const [ativo, setAtivo] = useState(0);
-  const lista = useRef<HTMLUListElement>(null);
 
-  const visiveis = useMemo(() => (digitou ? filtrarOpcoes(opcoes, valor) : opcoes), [opcoes, valor, digitou]);
-
-  // Mantém a opção ativa à vista rolando só a lista, nunca a página.
-  useEffect(() => {
-    const ul = lista.current;
-    const li = ul?.children[ativo] as HTMLElement | undefined;
-    if (!aberto || !ul || !li) return;
-    if (li.offsetTop < ul.scrollTop) ul.scrollTop = li.offsetTop;
-    else if (li.offsetTop + li.offsetHeight > ul.scrollTop + ul.clientHeight) ul.scrollTop = li.offsetTop + li.offsetHeight - ul.clientHeight;
-  }, [aberto, ativo, visiveis]);
+  const visiveis = useMemo(
+    () => (digitou ? filtrarOpcoes(opcoes, valor) : opcoes).map((nome) => ({ valor: nome, nome })),
+    [opcoes, valor, digitou],
+  );
 
   function abrir() {
     if (aberto) return;
@@ -67,7 +62,7 @@ export function SeletorBusca({
     } else if (e.key === "Enter" && aberto && visiveis[ativo]) {
       // Escolhe em vez de enviar o formulário.
       e.preventDefault();
-      escolher(visiveis[ativo]);
+      escolher(visiveis[ativo].valor);
     } else if (e.key === "Escape" && aberto) {
       // Fecha a lista, não a janela em volta.
       e.preventDefault();
@@ -82,12 +77,13 @@ export function SeletorBusca({
       <label htmlFor={id}>{rotulo}</label>
       <div className="busca-lista">
         <input
+          ref={campo}
           id={id}
           role="combobox"
           aria-expanded={aberto}
-          aria-controls={`${id}-lista`}
+          aria-controls={aberto ? `${id}-lista` : undefined}
           aria-autocomplete="list"
-          aria-activedescendant={aberto && visiveis[ativo] ? `${id}-${ativo}` : undefined}
+          aria-activedescendant={aberto && visiveis[ativo] ? `${id}-lista-${ativo}` : undefined}
           aria-invalid={erro ? true : undefined}
           aria-describedby={descricao}
           autoComplete="off"
@@ -119,32 +115,20 @@ export function SeletorBusca({
           }}
         />
         {opcoes.length > 0 && <Icone nome="abrir" tamanho={18} />}
-        <ul ref={lista} id={`${id}-lista`} role="listbox" aria-label={rotulo} hidden={!aberto}>
-          {aberto &&
-            visiveis.map((o, i) => (
-              <li
-                key={o}
-                id={`${id}-${i}`}
-                role="option"
-                aria-selected={o === valor}
-                className={i === ativo ? "ativa" : undefined}
-                // mousedown, não click: o clique tiraria o foco do campo e fecharia a lista antes de escolher.
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  escolher(o);
-                }}
-                onMouseMove={() => setAtivo(i)}
-              >
-                {o}
-              </li>
-            ))}
-          {aberto && visiveis.length === 0 && (
-            <li className="busca-vazia" role="presentation">
-              {vazio}
-            </li>
-          )}
-        </ul>
       </div>
+      {aberto && (
+        <ListaOpcoes
+          id={`${id}-lista`}
+          rotulo={rotulo}
+          ancora={campo}
+          opcoes={visiveis}
+          ativo={ativo}
+          valor={valor}
+          aoEscolher={(o) => escolher(o.valor)}
+          aoApontar={setAtivo}
+          vazio={vazio}
+        />
+      )}
       {ajuda && (
         <span className="campo-ajuda" id={`${id}-ajuda`}>
           {ajuda}

@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { UFS } from "@mesaflow/shared";
+import { OPCOES_UF } from "@/lib/cidades";
 import { Campo, Seletor } from "@/ui/componentes";
 
 export interface Endereco {
@@ -117,14 +117,7 @@ export function CamposEndereco({
       <div className="endereco-linha endereco-cidade">
         <Campo rotulo="Bairro" value={valor.district} onChange={(e) => mudar("district", e.target.value)} erro={erros.district} maxLength={80} />
         <Campo rotulo="Cidade" autoComplete="address-level2" value={valor.city} onChange={(e) => mudar("city", e.target.value)} erro={erros.city} maxLength={80} />
-        <Seletor rotulo="Estado" value={valor.state} onChange={(e) => mudar("state", e.target.value)} erro={erros.state}>
-          <option value="">UF</option>
-          {UFS.map((uf) => (
-            <option key={uf} value={uf}>
-              {uf}
-            </option>
-          ))}
-        </Seletor>
+        <Seletor rotulo="Estado" valor={valor.state} aoMudar={(uf) => mudar("state", uf)} erro={erros.state} placeholder="UF" opcoes={OPCOES_UF} />
       </div>
     </fieldset>
   );
