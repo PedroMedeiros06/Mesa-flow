@@ -87,12 +87,20 @@ describe("vitrine", () => {
 
   it("mostra o cardápio sem login, com produto esgotado marcado", async () => {
     const loja = storefrontSchema.parse((await http().get(`/api/storefront/${codigo}`).expect(200)).body);
-    expect(loja.company).toEqual({ code: codigo, name: "Cantina da Nona", whatsapp: null });
+    expect(loja.company).toEqual({ code: codigo, name: "Cantina da Nona", whatsapp: null, address: null });
     expect(loja.menu.categories[0]!.products[0]).toMatchObject({ name: "Lasanha", soldOut: false });
 
     await comDono.post(`/api/stock/ingredients/${queijo.id}/movements`).send({ kind: "perda", quantityMilli: 200 }).expect(201);
     const depois = storefrontSchema.parse((await http().get(`/api/storefront/${codigo}`).expect(200)).body);
     expect(depois.menu.categories[0]!.products[0]!.soldOut).toBe(true);
+  });
+
+  it("mostra o endereço em uma linha quando o cadastro tem rua e cidade", async () => {
+    const endereco = async () => storefrontSchema.parse((await http().get(`/api/storefront/${codigo}`).expect(200)).body).company.address;
+    await banco.db.update(companies).set({ addressStreet: "Rua A", addressNumber: "10" }).where(eq(companies.id, empresa));
+    expect(await endereco()).toBeNull();
+    await banco.db.update(companies).set({ addressCity: "Santos", addressState: "SP" }).where(eq(companies.id, empresa));
+    expect(await endereco()).toBe("Rua A, 10, Santos/SP");
   });
 
   it("mais pedidos: do mais vendido para o menos, sem cancelado, fora de venda ou de outro restaurante", async () => {

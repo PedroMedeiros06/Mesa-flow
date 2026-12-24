@@ -16,6 +16,13 @@ const MAIS_PEDIDOS = 200;
 const indisponivel = () =>
   new NotFoundException({ statusCode: 404, message: "Este cardápio não existe ou está fora do ar no momento." });
 
+/** "Rua dos Pinheiros, 870, Pinheiros, São Paulo/SP". Sem rua ou cidade não ajuda ninguém a chegar. */
+function enderecoEmLinha(c: Pick<typeof companies.$inferSelect, "addressStreet" | "addressNumber" | "addressDistrict" | "addressCity" | "addressState">) {
+  if (!c.addressStreet || !c.addressCity) return null;
+  const cidade = c.addressState ? `${c.addressCity}/${c.addressState}` : c.addressCity;
+  return [c.addressStreet, c.addressNumber, c.addressDistrict, cidade].filter(Boolean).join(", ");
+}
+
 /** Rotas públicas da vitrine: o cliente vê o cardápio, faz o pedido e acompanha, sem login. */
 @Injectable()
 export class StorefrontService {
@@ -43,8 +50,21 @@ export class StorefrontService {
 
   async show(code: string): Promise<Storefront> {
     const { id, ...company } = await this.loja(code);
-    const [menu, featured] = await Promise.all([this.orders.menu(id), this.orders.maisPedidos(id, MAIS_PEDIDOS)]);
-    return { company, menu, featured };
+    const [menu, featured, [endereco]] = await Promise.all([
+      this.orders.menu(id),
+      this.orders.maisPedidos(id, MAIS_PEDIDOS),
+      this.conn
+        .select({
+          addressStreet: companies.addressStreet,
+          addressNumber: companies.addressNumber,
+          addressDistrict: companies.addressDistrict,
+          addressCity: companies.addressCity,
+          addressState: companies.addressState,
+        })
+        .from(companies)
+        .where(eq(companies.id, id)),
+    ]);
+    return { company: { ...company, address: endereco ? enderecoEmLinha(endereco) : null }, menu, featured };
   }
 
   async order(code: string, data: PedidoVitrine): Promise<{ order: PublicOrder; created: boolean }> {

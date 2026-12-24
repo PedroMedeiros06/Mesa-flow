@@ -29,7 +29,6 @@
 /* ---------- cardápio: lista com destaques ---------- */
 .vitrine {
   min-height: 100dvh;
-  padding-bottom: calc(110px + env(safe-area-inset-bottom));
 }
 .vit-largura {
   width: 100%;
@@ -147,6 +146,82 @@
 .vit-ultimo > :last-child {
   margin-left: auto;
 }
+/* Faixa escura de ponta a ponta, igual nos dois temas. */
+.vit-rodape {
+  margin-top: 40px;
+  padding: 36px 0 calc(32px + env(safe-area-inset-bottom));
+  background: #3b2114;
+  color: #fcf3e3;
+  text-align: center;
+}
+/* A barra da sacola flutua embaixo: sobra espaço para ela não cobrir o texto. */
+.vitrine-com-sacola .vit-rodape {
+  padding-bottom: calc(106px + env(safe-area-inset-bottom));
+}
+.vitrine .loja-barra {
+  box-shadow: 0 0 0 2px var(--fundo), var(--sombra);
+}
+.vit-rodape > div {
+  display: grid;
+  justify-items: center;
+  gap: 22px;
+}
+.vit-rodape nav {
+  display: grid;
+  gap: 6px;
+}
+.vit-rodape-links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 26px;
+}
+.vit-rodape a {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  color: inherit;
+  font: 800 1.2rem/1.2 var(--fonte-titulo);
+  font-stretch: 88%;
+  text-decoration: none;
+}
+.vit-rodape .vit-rodape-marca {
+  font-size: var(--t-3xl);
+  font-stretch: 82%;
+  gap: 12px;
+}
+.vit-rodape a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.vit-rodape :focus-visible {
+  outline-color: #ffa51f;
+}
+.vit-rodape .vit-rodape-menor a {
+  font: 600 var(--t-md) / 1.2 var(--fonte-texto);
+}
+.vit-rodape hr {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid rgb(252 243 227 / 0.4);
+}
+.vit-rodape-loja {
+  display: grid;
+  gap: 4px;
+}
+.vit-rodape-loja strong {
+  font: 800 1.2rem/1.2 var(--fonte-titulo);
+  font-stretch: 88%;
+}
+.vit-rodape-legal {
+  font-size: var(--t-sm);
+  color: #dcc7a8;
+}
+
 .vit-vazio {
   padding-block: 32px;
 }

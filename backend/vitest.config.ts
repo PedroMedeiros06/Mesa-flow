@@ -6,6 +6,8 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   plugins: [swc.vite({ module: { type: "es6" } })],
   test: {
+    // Só o código-fonte: as pastas compiladas (dist, .demo-dist) têm cópias velhas dos testes.
+    include: ["src/**/*.spec.ts"],
     // Cada arquivo sobe um Postgres em memória e roda as migrações; com vários em paralelo, passa dos 10 s padrão.
     hookTimeout: 60_000,
     // O primeiro teste de cada arquivo paga o aquecimento do Postgres em memória; com a máquina

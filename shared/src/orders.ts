@@ -227,7 +227,13 @@ export const storefrontOrderInputSchema = z.object({
 export type StorefrontOrderInput = z.input<typeof storefrontOrderInputSchema>;
 
 export const storefrontSchema = z.object({
-  company: z.object({ code: z.string(), name: z.string(), whatsapp: z.string().nullable() }),
+  company: z.object({
+    code: z.string(),
+    name: z.string(),
+    whatsapp: z.string().nullable(),
+    /** Endereço em uma linha, para quem vai retirar. Null se o cadastro não tiver rua e cidade. */
+    address: z.string().nullable().default(null),
+  }),
   menu: sellableMenuSchema,
   /** Ids dos produtos mais pedidos, do mais vendido para o menos. */
   featured: z.array(z.uuid()).default([]),

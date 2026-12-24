@@ -141,6 +141,57 @@ function Abas({
   );
 }
 
+function Rodape({ loja }: { loja: Storefront["company"] }) {
+  return (
+    <footer className="vit-rodape">
+      <div className="vit-largura">
+        <Marca className="vit-rodape-marca" />
+        <nav aria-label="Rodapé">
+          <ul className="vit-rodape-links">
+            {loja.whatsapp && (
+              <li>
+                <a href={linkWhatsapp(loja.whatsapp)} target="_blank" rel="noreferrer">
+                  Fale com o restaurante
+                </a>
+              </li>
+            )}
+            {loja.address && (
+              <li>
+                <a
+                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(loja.address)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Como chegar
+                </a>
+              </li>
+            )}
+            <li>
+              <Link to="/">Conheça o MesaFlow</Link>
+            </li>
+          </ul>
+          <ul className="vit-rodape-links vit-rodape-menor">
+            <li>
+              <Link to="/privacidade">Privacidade</Link>
+            </li>
+            <li>
+              <Link to="/termos">Termos de uso</Link>
+            </li>
+          </ul>
+        </nav>
+        <hr />
+        <p className="vit-rodape-loja">
+          <strong>{loja.name}</strong>
+          {loja.address && <span>{loja.address}</span>}
+        </p>
+        <p className="vit-rodape-legal">
+          Sujeito à disponibilidade em estoque. Imagens meramente ilustrativas. © {new Date().getFullYear()} MesaFlow.
+        </p>
+      </div>
+    </footer>
+  );
+}
+
 /** Cardápio público do restaurante, no celular do cliente: escolhe, monta o pedido e pede para retirar. */
 export function Loja() {
   const { codigo = "" } = useParams();
@@ -214,7 +265,7 @@ export function Loja() {
   };
 
   return (
-    <main className="vitrine">
+    <main className={`vitrine ${linhas.length > 0 ? "vitrine-com-sacola" : ""}`}>
       <header className="vit-topo">
         <div className="vit-largura">
           <span className="vit-selo" aria-hidden="true">
@@ -319,12 +370,7 @@ export function Loja() {
         </>
       )}
 
-      <footer className="vit-largura loja-rodape suave">
-        Cardápio feito com <Marca className="loja-marca" />
-        <Link to="/privacidade" className="loja-privacidade">
-          Privacidade
-        </Link>
-      </footer>
+      <Rodape loja={loja.company} />
 
       {linhas.length > 0 && (
         <button type="button" className="loja-barra" onClick={() => setCarrinhoAberto(true)}>
