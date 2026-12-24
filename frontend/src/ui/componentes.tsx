@@ -149,9 +149,12 @@ export function Seletor({
   return (
     <div className="campo">
       <label htmlFor={id}>{rotulo}</label>
-      <select id={id} aria-invalid={erro ? true : undefined} aria-describedby={descricaoDe(id, ajuda, erro)} {...resto}>
-        {children}
-      </select>
+      <span className="seletor">
+        <select id={id} aria-invalid={erro ? true : undefined} aria-describedby={descricaoDe(id, ajuda, erro)} {...resto}>
+          {children}
+        </select>
+        <Icone nome="abrir" tamanho={18} />
+      </span>
       <Rodape id={id} ajuda={ajuda} erro={erro} />
     </div>
   );

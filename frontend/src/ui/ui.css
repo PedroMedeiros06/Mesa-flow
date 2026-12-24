@@ -217,6 +217,23 @@
   padding: 0 14px;
   width: 100%;
 }
+/* A seta do navegador ignora o espaçamento e cola na borda: sai ela e entra a nossa. */
+.seletor {
+  position: relative;
+  display: block;
+}
+.campo .seletor select {
+  appearance: none;
+  padding-right: 40px;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.seletor svg {
+  position: absolute;
+  right: 14px;
+  top: calc(50% - 9px);
+  pointer-events: none;
+}
 .campo input:focus-visible,
 .campo select:focus-visible {
   outline: none;
