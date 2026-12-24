@@ -11,12 +11,14 @@ import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import {
   ACTIVE_STATUSES,
   can,
+  formatMoney,
   MAX_CENTS,
   ORDER_STATUS_LABELS,
-  ORDER_TRANSITIONS,
   orderTotals,
+  orderTransitions,
   unitPrice,
   type cancelOrderSchema,
+  type DeliveryAddress,
   type MemberProfile,
   type Order,
   type orderInputSchema,
@@ -53,6 +55,10 @@ export type NovoPedido = Omit<OrderData, "customerName" | "paymentMethod"> & {
   /** Rodada de mesa paga no fechamento da comanda: sem forma de pagamento no pedido. */
   paymentMethod: PaymentMethod | null;
   tabId?: string;
+  /** Entrega: resolve o endereço e a taxa dentro da transação do pedido. Sem isto, não é entrega. */
+  delivery?: (tx: Transaction) => Promise<{ address: DeliveryAddress; feeCents: number }>;
+  /** Total que o cliente viu. Diferente do calculado aqui, o pedido é recusado com o valor novo. */
+  expectedTotalCents?: number | null;
 };
 
 /** Roda dentro da transação do pedido, antes de tudo (a comanda usa para travar e conferir a mesa). */
@@ -291,11 +297,19 @@ export class OrdersService {
       });
     }
 
+    const entrega = (await data.delivery?.(tx)) ?? null;
     const totais = orderTotals(
       itens.map((i) => i.totalCents),
       data.discount,
+      entrega?.feeCents,
     );
     if (totais.subtotalCents > MAX_CENTS * 10) throw invalido("items", "Pedido acima do limite. Divida em mais de um pedido.");
+    if (data.expectedTotalCents != null && data.expectedTotalCents !== totais.totalCents) {
+      throw new ConflictException({
+        statusCode: 409,
+        message: `Os preços mudaram enquanto você montava o pedido. O total agora é ${formatMoney(totais.totalCents)}. Confira e peça de novo.`,
+      });
+    }
 
     let receivedCents: number | null = null;
     let changeCents = 0;
@@ -323,6 +337,7 @@ export class OrdersService {
         notes: data.notes,
         paymentMethod: data.paymentMethod,
         ...totais,
+        deliveryAddress: entrega?.address ?? null,
         receivedCents,
         changeCents,
         clientRequestId: data.clientRequestId,
@@ -356,7 +371,7 @@ export class OrdersService {
     return order ?? null;
   }
 
-  /** Fila da cozinha: tudo que não foi entregue nem cancelado, do mais antigo para o mais novo. */
+  /** Fila: tudo que está na cozinha ou a caminho do cliente, do mais antigo para o mais novo. */
   queue(companyId: string) {
     return this.buscar(companyId, [inArray(orders.status, [...ACTIVE_STATUSES])], "fila");
   }
@@ -405,9 +420,11 @@ export class OrdersService {
       paymentMethod: o.paymentMethod,
       subtotalCents: o.subtotalCents,
       discountCents: o.discountCents,
+      deliveryFeeCents: o.deliveryFeeCents,
       totalCents: o.totalCents,
       receivedCents: o.receivedCents,
       changeCents: o.changeCents,
+      deliveryAddress: o.deliveryAddress,
       createdByName,
       createdAt: o.createdAt.toISOString(),
       statusChangedAt: o.statusChangedAt.toISOString(),
@@ -435,7 +452,9 @@ export class OrdersService {
   // ---------- status e cancelamento ----------
 
   async changeStatus(companyId: string, id: string, { from, to }: StatusChange): Promise<Order> {
-    if (!ORDER_TRANSITIONS[from].includes(to)) {
+    // "Saiu para entrega" só existe em pedido com endereço; os outros vão de pronto direto para entregue.
+    const { deliveryAddress } = await this.get(companyId, id);
+    if (!orderTransitions(from, deliveryAddress !== null).includes(to)) {
       throw invalido("to", `Não dá para passar de ${ORDER_STATUS_LABELS[from]} para ${ORDER_STATUS_LABELS[to]}.`);
     }
     // Só muda se ainda estiver no status que a tela viu: duas telas não pulam etapas uma da outra.
@@ -454,22 +473,17 @@ export class OrdersService {
     return this.get(companyId, id);
   }
 
-  /** Cancela e devolve ao estoque exatamente o que saiu na venda. Pedido entregue não volta. */
+  /**
+   * Cancela e devolve ao estoque exatamente o que saiu na venda. Pedido entregue não volta. O que já saiu
+   * para entrega pode ser cancelado (cliente não estava), mas a comida foi feita: o estoque não volta.
+   */
   async cancel(companyId: string, memberId: string, id: string, { reason }: CancelData): Promise<Order> {
     await this.conn.transaction(async (tx) => {
-      // UPDATE condicional: dois cancelamentos ao mesmo tempo só estornam uma vez.
-      const [cancelado] = await tx
-        .update(orders)
-        .set({ status: "cancelado", statusChangedAt: new Date(), cancelledBy: memberId, cancelReason: reason })
-        .where(and(eq(orders.companyId, companyId), eq(orders.id, id), inArray(orders.status, [...ACTIVE_STATUSES])))
-        .returning({ number: orders.number });
-      if (!cancelado) {
-        // Lê pela própria transação: fora dela a conexão pode estar presa esperando esta.
-        const [atual] = await tx
-          .select({ number: orders.number, status: orders.status })
-          .from(orders)
-          .where(and(eq(orders.companyId, companyId), eq(orders.id, id)));
-        if (!atual) throw naoEncontrado();
+      // Trava a linha: dois cancelamentos ao mesmo tempo só estornam uma vez, e o status lido é o que vale.
+      const daqui = and(eq(orders.companyId, companyId), eq(orders.id, id));
+      const [atual] = await tx.select({ number: orders.number, status: orders.status }).from(orders).where(daqui).for("update");
+      if (!atual) throw naoEncontrado();
+      if (!(ACTIVE_STATUSES as readonly string[]).includes(atual.status)) {
         throw new ConflictException({
           statusCode: 409,
           message:
@@ -478,6 +492,11 @@ export class OrdersService {
               : `O pedido ${atual.number} já foi entregue e não pode ser cancelado.`,
         });
       }
+      await tx
+        .update(orders)
+        .set({ status: "cancelado", statusChangedAt: new Date(), cancelledBy: memberId, cancelReason: reason })
+        .where(daqui);
+      if (atual.status === "saiu") return;
       const itens = await tx
         .select({ consumption: orderItems.consumption })
         .from(orderItems)
@@ -487,7 +506,7 @@ export class OrdersService {
         companyId,
         memberId,
         somar(itens.map((i) => i.consumption)),
-        `Pedido ${cancelado.number} cancelado`,
+        `Pedido ${atual.number} cancelado`,
       );
     });
     return this.get(companyId, id);

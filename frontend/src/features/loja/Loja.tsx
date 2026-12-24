@@ -1,43 +1,20 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import {
-  formatMoney,
-  orderTotals,
-  parseMoney,
-  PAYMENT_LABELS,
-  PAYMENT_METHODS,
-  storefrontOrderInputSchema,
-  type PaymentMethod,
-  type SellableProduct,
-  type Storefront,
-} from "@mesaflow/shared";
+import { formatMoney, type SellableProduct, type Storefront } from "@mesaflow/shared";
+import { linkMapa, linkWhatsapp } from "@/lib/contato";
 import { ApiErro } from "@/lib/http";
-import { Aviso, Botao, Campo, CampoArea, CorteComanda, Dialogo, Etiqueta, Marca } from "@/ui/componentes";
+import { Aviso, Etiqueta, Marca } from "@/ui/componentes";
 import { Icone } from "@/ui/Icone";
-import { adicionaisDa, adicionar, mudarQuantidade, paraPedido, temEscolhas, totalLinha, type LinhaCarrinho, type NovaLinha } from "../pedidos/carrinho";
+import { resumoParaCliente } from "../entrega/taxas";
+import { adicionar, temEscolhas, totalLinha, type LinhaCarrinho, type NovaLinha } from "../pedidos/carrinho";
 import { EscolherItem } from "../pedidos/EscolherItem";
-import { Quantidade } from "../pedidos/Quantidade";
 import { apiLoja } from "./api";
-import { guardarCarrinho, guardarUltimoPedido, lerCarrinho, lerUltimoPedido } from "./guardado";
+import { BairrosAtendidos } from "./BairrosAtendidos";
+import { atualizarCarrinho, guardarCarrinho, guardarUltimoPedido, lerCarrinho, lerUltimoPedido } from "./guardado";
+import { Sacola } from "./Sacola";
 import { buscar, destaques, iniciais } from "./vitrine";
 import "../pedidos/pedidos.css";
 import "./loja.css";
-
-/** (11) 98888-7777 enquanto a pessoa digita. */
-export function mascaraTelefone(texto: string) {
-  const d = texto.replace(/\D/g, "").slice(0, 11);
-  if (d.length <= 2) return d.length ? `(${d}` : "";
-  if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
-  if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
-  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
-}
-
-export function linkWhatsapp(numero: string, texto?: string) {
-  const d = numero.replace(/\D/g, "");
-  // DDD + número tem 10 ou 11 dígitos (o DDD 55 existe, no RS); com mais que isso já veio com o país.
-  const comPais = d.length <= 11 ? `55${d}` : d;
-  return `https://wa.me/${comPais}${texto ? `?text=${encodeURIComponent(texto)}` : ""}`;
-}
 
 function Preco({ p }: { p: SellableProduct }) {
   if (p.promoPriceCents === null) return <strong className="num">{formatMoney(p.priceCents)}</strong>;
@@ -157,11 +134,7 @@ function Rodape({ loja }: { loja: Storefront["company"] }) {
             )}
             {loja.address && (
               <li>
-                <a
-                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(loja.address)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
+                <a href={linkMapa(loja.address)} target="_blank" rel="noreferrer">
                   Como chegar
                 </a>
               </li>
@@ -192,7 +165,7 @@ function Rodape({ loja }: { loja: Storefront["company"] }) {
   );
 }
 
-/** Cardápio público do restaurante, no celular do cliente: escolhe, monta o pedido e pede para retirar. */
+/** Cardápio público do restaurante, no celular do cliente: escolhe, monta o pedido e pede para entregar ou retirar. */
 export function Loja() {
   const { codigo = "" } = useParams();
   const navegar = useNavigate();
@@ -200,7 +173,8 @@ export function Loja() {
   const [erroLoja, setErroLoja] = useState<string | null>(null);
   const [escolhendo, setEscolhendo] = useState<SellableProduct | null>(null);
   const [linhas, setLinhas] = useState<LinhaCarrinho[]>([]);
-  const [carrinhoAberto, setCarrinhoAberto] = useState(false);
+  const [sacolaAberta, setSacolaAberta] = useState(false);
+  const [vendoBairros, setVendoBairros] = useState(false);
   const [ultimo, setUltimo] = useState<string | null>(null);
   const [busca, setBusca] = useState("");
   const [aba, setAba] = useState<string | null>(null);
@@ -229,6 +203,13 @@ export function Loja() {
       guardarCarrinho(codigo, novas);
       return novas;
     });
+
+  /** Lê o cardápio de novo e refaz a sacola com os preços de agora. */
+  async function recarregar() {
+    const agora = await apiLoja.abrir(codigo);
+    setLoja(agora);
+    mudar((l) => atualizarCarrinho(l, agora.menu));
+  }
 
   function porNoCarrinho(nova: NovaLinha) {
     mudar((l) => adicionar(l, nova, `n${++chave.current}`));
@@ -273,7 +254,7 @@ export function Loja() {
           </span>
           <div className="vit-nome-loja">
             <h1>{loja.company.name}</h1>
-            <p>{loja.deliveryAvailable ? "Retire e pague no balcão" : "Pagamento na retirada"}</p>
+            <p>{loja.deliveryAreas.length ? "Entrega ou retirada no local" : "Pagamento na retirada"}</p>
           </div>
           {loja.company.whatsapp && (
             <a className="vit-zap" href={linkWhatsapp(loja.company.whatsapp)} target="_blank" rel="noreferrer" aria-label="Falar no WhatsApp">
@@ -302,14 +283,20 @@ export function Loja() {
         </div>
       )}
 
-      {!loja.deliveryAvailable && (
-        <div className="vit-largura">
+      <div className="vit-largura">
+        {loja.deliveryAreas.length > 0 ? (
+          <button type="button" className="vit-faixa-info" onClick={() => setVendoBairros(true)}>
+            <Icone nome="entrega" tamanho={22} />
+            <span>{resumoParaCliente(loja.deliveryAreas)}</span>
+            <strong>Ver bairros</strong>
+          </button>
+        ) : (
           <p className="vit-retirada">
             <Icone nome="loja" tamanho={20} />
             Este restaurante trabalha apenas com retirada no local.
           </p>
-        </div>
-      )}
+        )}
+      </div>
 
       {ultimo && (
         <div className="vit-largura">
@@ -382,7 +369,7 @@ export function Loja() {
       <Rodape loja={loja.company} />
 
       {linhas.length > 0 && (
-        <button type="button" className="loja-barra" onClick={() => setCarrinhoAberto(true)}>
+        <button type="button" className="loja-barra" onClick={() => setSacolaAberta(true)}>
           <span>
             <span className="loja-barra-qtd num">{qtd}</span>
             <span className="so-leitor">{qtd === 1 ? "item." : "itens."}</span> Ver sacola
@@ -392,188 +379,21 @@ export function Loja() {
       )}
 
       {escolhendo && <EscolherItem comFoto produto={escolhendo} aoFechar={() => setEscolhendo(null)} aoAdicionar={porNoCarrinho} />}
-      {carrinhoAberto && (
-        <Carrinho
-          codigo={codigo}
-          linhas={linhas}
-          aoMudar={mudar}
-          aoFechar={() => setCarrinhoAberto(false)}
-          aoPedir={(id) => {
-            guardarCarrinho(codigo, []);
-            guardarUltimoPedido(codigo, id);
-            navegar(`/loja/${codigo}/pedido/${id}`);
-          }}
-        />
-      )}
+      {vendoBairros && <BairrosAtendidos areas={loja.deliveryAreas} aoFechar={() => setVendoBairros(false)} />}
+      <Sacola
+        aberta={sacolaAberta}
+        codigo={codigo}
+        loja={loja}
+        linhas={linhas}
+        aoMudar={mudar}
+        aoFechar={() => setSacolaAberta(false)}
+        aoRecarregar={recarregar}
+        aoPedir={(id) => {
+          guardarCarrinho(codigo, []);
+          guardarUltimoPedido(codigo, id);
+          navegar(`/loja/${codigo}/pedido/${id}`);
+        }}
+      />
     </main>
-  );
-}
-
-function Carrinho({
-  codigo,
-  linhas,
-  aoMudar,
-  aoFechar,
-  aoPedir,
-}: {
-  codigo: string;
-  linhas: LinhaCarrinho[];
-  aoMudar: (f: (l: LinhaCarrinho[]) => LinhaCarrinho[]) => void;
-  aoFechar: () => void;
-  aoPedir: (id: string) => void;
-}) {
-  const [nome, setNome] = useState("");
-  const [telefone, setTelefone] = useState("");
-  const [pagamento, setPagamento] = useState<PaymentMethod | null>(null);
-  const [troco, setTroco] = useState("");
-  const [obs, setObs] = useState("");
-  const [erros, setErros] = useState<Record<string, string>>({});
-  const [erro, setErro] = useState<string | null>(null);
-  const [enviando, setEnviando] = useState(false);
-  // Mesmo id nas novas tentativas do mesmo pedido: rede ruim não vira pedido em dobro.
-  const [requisicao, setRequisicao] = useState(() => crypto.randomUUID());
-
-  const { totalCents } = orderTotals(linhas.map(totalLinha));
-
-  const mudar = (f: (l: LinhaCarrinho[]) => LinhaCarrinho[]) => {
-    aoMudar(f);
-    setRequisicao(crypto.randomUUID());
-  };
-
-  async function pedir(e: FormEvent) {
-    e.preventDefault();
-    const trocoCents = troco.trim() ? parseMoney(troco) : null;
-    const dados = storefrontOrderInputSchema.safeParse({
-      clientRequestId: requisicao,
-      customerName: nome,
-      customerPhone: telefone,
-      paymentMethod: pagamento ?? undefined,
-      receivedCents: pagamento === "dinheiro" ? trocoCents : null,
-      notes: obs,
-      items: paraPedido(linhas),
-    });
-    const novos: Record<string, string> = {};
-    if (!dados.success) for (const i of dados.error.issues) novos[i.path.join(".")] ??= i.message;
-    if (troco.trim() && trocoCents === null) novos.receivedCents = "Valor inválido";
-    else if (pagamento === "dinheiro" && trocoCents !== null && trocoCents < totalCents) {
-      novos.receivedCents = "Precisa ser igual ou maior que o total";
-    }
-    setErros(novos);
-    if (!dados.success || Object.keys(novos).length) return;
-
-    setEnviando(true);
-    setErro(null);
-    try {
-      const pedido = await apiLoja.pedir(codigo, dados.data);
-      aoPedir(pedido.id);
-    } catch (falha) {
-      setErro(
-        falha instanceof ApiErro
-          ? falha.message === "Dados inválidos"
-            ? (falha.issues[0]?.message ?? falha.message)
-            : falha.message
-          : "Não foi possível enviar. Confira a internet e tente de novo.",
-      );
-      setEnviando(false);
-    }
-  }
-
-  return (
-    <Dialogo aberto largo aoFechar={aoFechar} titulo="Seu pedido">
-      {linhas.length === 0 ? (
-        <div style={{ display: "grid", gap: 16 }}>
-          <p className="suave">O pedido está vazio.</p>
-          <Botao variante="claro" onClick={aoFechar}>
-            Voltar ao cardápio
-          </Botao>
-        </div>
-      ) : (
-        <form onSubmit={pedir} noValidate style={{ display: "grid", gap: 16 }}>
-          <ul className="linhas">
-            {linhas.map((l) => (
-              <li key={l.chave}>
-                <div className="linha-topo">
-                  <strong>{l.produto.name}</strong>
-                  <span className="num">{formatMoney(totalLinha(l))}</span>
-                </div>
-                {(l.addonIds.length > 0 || l.removidos.length > 0 || l.obs) && (
-                  <ul className="linha-extras suave">
-                    {adicionaisDa(l).map((a) => (
-                      <li key={a.id}>+ {a.name}</li>
-                    ))}
-                    {l.removidos.map((id) => (
-                      <li key={id}>Sem {l.produto.removable.find((r) => r.ingredientId === id)?.name.toLowerCase()}</li>
-                    ))}
-                    {l.obs && <li>“{l.obs}”</li>}
-                  </ul>
-                )}
-                <div className="linha-base">
-                  <Quantidade valor={l.quantidade} nome={l.produto.name} aoMudar={(q) => mudar((ls) => mudarQuantidade(ls, l.chave, q))} />
-                </div>
-              </li>
-            ))}
-          </ul>
-          <CorteComanda />
-          <div className="mov-campos loja-dados">
-            <Campo rotulo="Seu nome" value={nome} onChange={(e) => setNome(e.target.value)} erro={erros.customerName} autoComplete="given-name" maxLength={60} />
-            <Campo
-              rotulo="Telefone com DDD"
-              inputMode="tel"
-              autoComplete="tel-national"
-              value={telefone}
-              onChange={(e) => setTelefone(mascaraTelefone(e.target.value))}
-              erro={erros.customerPhone}
-              placeholder="(11) 98888-7777"
-              ajuda="Só para o restaurante falar com você sobre o pedido."
-            />
-          </div>
-          <fieldset className="pagamento">
-            <legend>Como vai pagar na retirada</legend>
-            <div className="segmentos segmentos-4">
-              {PAYMENT_METHODS.map((m) => (
-                <button key={m} type="button" aria-pressed={pagamento === m} onClick={() => setPagamento(m)}>
-                  {PAYMENT_LABELS[m]}
-                </button>
-              ))}
-            </div>
-            {erros.paymentMethod && <span className="campo-erro">{erros.paymentMethod}</span>}
-          </fieldset>
-          {pagamento === "dinheiro" && (
-            <Campo
-              rotulo="Troco para quanto? (opcional)"
-              inputMode="decimal"
-              placeholder="Ex.: 100,00"
-              value={troco}
-              onChange={(e) => setTroco(e.target.value)}
-              erro={erros.receivedCents}
-            />
-          )}
-          <CampoArea
-            rotulo="Observação (opcional)"
-            value={obs}
-            onChange={(e) => setObs(e.target.value)}
-            maxLength={300}
-            placeholder="Ex.: chego às 19h"
-          />
-          <p className="suave loja-aviso-dados">
-            Seu nome e telefone vão só para o restaurante, para falar com você sobre este pedido.{" "}
-            <Link to="/privacidade">Privacidade</Link>
-          </p>
-          {erro && <Aviso>{erro}</Aviso>}
-          <div className="loja-total">
-            <span>Total</span>
-            <strong className="numeral">{formatMoney(totalCents)}</strong>
-          </div>
-          <div className="dialogo-acoes">
-            <Botao variante="claro" onClick={aoFechar}>
-              Continuar escolhendo
-            </Botao>
-            <Botao type="submit" carregando={enviando} textoCarregando="Enviando...">
-              Fazer pedido
-            </Botao>
-          </div>
-        </form>
-      )}
-    </Dialogo>
   );
 }

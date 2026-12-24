@@ -16,6 +16,7 @@ export function SeletorBusca({
   erro,
   placeholder,
   disabled,
+  detalhe,
   vazio = "Nada encontrado com esse nome.",
 }: {
   rotulo: string;
@@ -26,6 +27,8 @@ export function SeletorBusca({
   erro?: string;
   placeholder?: string;
   disabled?: boolean;
+  /** Texto menor à direita de cada opção. */
+  detalhe?: (opcao: string) => string | undefined;
   /** Mostrado na lista quando nenhuma opção combina com o texto. */
   vazio?: string;
 }) {
@@ -38,8 +41,8 @@ export function SeletorBusca({
   const [ativo, setAtivo] = useState(0);
 
   const visiveis = useMemo(
-    () => (digitou ? filtrarOpcoes(opcoes, valor) : opcoes).map((nome) => ({ valor: nome, nome })),
-    [opcoes, valor, digitou],
+    () => (digitou ? filtrarOpcoes(opcoes, valor) : opcoes).map((nome) => ({ valor: nome, nome, detalhe: detalhe?.(nome) })),
+    [opcoes, valor, digitou, detalhe],
   );
 
   function abrir() {

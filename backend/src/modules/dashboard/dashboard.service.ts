@@ -43,6 +43,7 @@ export class DashboardService {
           n: sql<number>`(count(*) filter (where ${orders.status} <> 'cancelado'))::int`,
           total: sql<number>`coalesce(sum(${orders.totalCents}) filter (where ${orders.status} <> 'cancelado'), 0)::int`,
           desconto: sql<number>`coalesce(sum(${orders.discountCents}) filter (where ${orders.status} <> 'cancelado'), 0)::int`,
+          entrega: sql<number>`coalesce(sum(${orders.deliveryFeeCents}) filter (where ${orders.status} <> 'cancelado'), 0)::int`,
         })
         .from(orders)
         .where(and(daEmpresa, doDia, isNull(orders.tabId)))
@@ -101,6 +102,7 @@ export class DashboardService {
       averageTicketCents: salesCount ? Math.round(salesCents / salesCount) : 0,
       serviceFeeCents: mesas[0]?.taxa ?? 0,
       discountCents: porOrigem.reduce((s, r) => s + r.desconto, 0),
+      deliveryFeeCents: porOrigem.reduce((s, r) => s + r.entrega, 0),
       byOrigin: { balcao, vitrine, mesa },
       cancelled: { count: canceladosDia[0]?.n ?? 0, totalCents: canceladosDia[0]?.total ?? 0 },
       openTabs: {

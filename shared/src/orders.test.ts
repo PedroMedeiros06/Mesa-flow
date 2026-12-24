@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { orderInputSchema, orderTotals, storefrontOrderInputSchema, unitPrice } from "./orders.js";
+import { nextStatus, orderInputSchema, orderTotals, orderTransitions, previousStatus, storefrontOrderInputSchema, unitPrice } from "./orders.js";
 
 describe("unitPrice", () => {
   it("usa o promocional quando existe e soma os adicionais", () => {
@@ -10,19 +10,43 @@ describe("unitPrice", () => {
 
 describe("orderTotals", () => {
   it("sem desconto", () => {
-    expect(orderTotals([1000, 2550])).toEqual({ subtotalCents: 3550, discountCents: 0, totalCents: 3550 });
+    expect(orderTotals([1000, 2550])).toEqual({ subtotalCents: 3550, discountCents: 0, deliveryFeeCents: 0, totalCents: 3550 });
   });
   it("percentual arredonda para o centavo mais próximo", () => {
     // 10% de 33,35 = 3,335 vira 3,34
     expect(orderTotals([3335], { kind: "percentual", value: 10 })).toEqual({
       subtotalCents: 3335,
       discountCents: 334,
+      deliveryFeeCents: 0,
       totalCents: 3001,
     });
   });
   it("desconto em valor nunca passa do subtotal", () => {
     expect(orderTotals([1000], { kind: "valor", value: 5000 }).totalCents).toBe(0);
     expect(orderTotals([1000], { kind: "valor", value: 250 }).totalCents).toBe(750);
+  });
+  it("a taxa de entrega soma no total e não entra no desconto", () => {
+    expect(orderTotals([1000], null, 800)).toEqual({ subtotalCents: 1000, discountCents: 0, deliveryFeeCents: 800, totalCents: 1800 });
+    expect(orderTotals([1000], { kind: "percentual", value: 100 }, 800).totalCents).toBe(800);
+  });
+});
+
+describe("passos do pedido", () => {
+  it("entrega passa por \"saiu\"; os outros vão direto para entregue", () => {
+    const caminho = (entrega: boolean) => {
+      const passos: string[] = ["novo"];
+      for (let s = nextStatus("novo", entrega); s; s = nextStatus(s, entrega)) passos.push(s);
+      return passos;
+    };
+    expect(caminho(false)).toEqual(["novo", "preparo", "pronto", "entregue"]);
+    expect(caminho(true)).toEqual(["novo", "preparo", "pronto", "saiu", "entregue"]);
+    expect(orderTransitions("pronto", false)).not.toContain("saiu");
+    expect(orderTransitions("pronto", true)).not.toContain("entregue");
+  });
+  it("voltar um passo é sempre um caminho permitido", () => {
+    for (const s of ["preparo", "pronto", "saiu"] as const) expect(orderTransitions(s, true)).toContain(previousStatus(s));
+    expect(previousStatus("novo")).toBeUndefined();
+    expect(previousStatus("entregue")).toBeUndefined();
   });
 });
 
@@ -60,6 +84,16 @@ describe("storefrontOrderInputSchema", () => {
     const r = storefrontOrderInputSchema.parse({ ...base, discount: { kind: "valor", value: 100 } });
     expect(r.customerPhone).toBe("11988887777");
     expect(r).not.toHaveProperty("discount");
+  });
+  it("sem entrega é retirada; com entrega exige bairro, rua e número, e o CEP é opcional", () => {
+    expect(storefrontOrderInputSchema.parse(base).delivery).toBeNull();
+    const entrega = { areaId: base.clientRequestId, street: " Rua A ", number: "10" };
+    expect(storefrontOrderInputSchema.parse({ ...base, delivery: entrega }).delivery).toEqual({
+      areaId: base.clientRequestId, cep: "", street: "Rua A", number: "10", complement: "", reference: "",
+    });
+    expect(storefrontOrderInputSchema.parse({ ...base, delivery: { ...entrega, cep: "05422-010" } }).delivery?.cep).toBe("05422010");
+    const erros = storefrontOrderInputSchema.safeParse({ ...base, delivery: { areaId: "", street: "", number: " ", cep: "123" } });
+    expect(erros.error?.issues.map((i) => i.path.join(".")).sort()).toEqual(["delivery.areaId", "delivery.cep", "delivery.number", "delivery.street"]);
   });
   it("exige nome e telefone com DDD", () => {
     expect(storefrontOrderInputSchema.safeParse({ ...base, customerPhone: "98888-7777" }).success).toBe(false);

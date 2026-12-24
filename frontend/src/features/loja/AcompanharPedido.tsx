@@ -1,25 +1,36 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
-import { formatMoney, PAYMENT_LABELS, type OrderStatus, type PublicOrder } from "@mesaflow/shared";
+import { addressLines, formatMoney, PAYMENT_LABELS, type OrderStatus, type PublicOrder } from "@mesaflow/shared";
+import { linkWhatsapp } from "@/lib/contato";
 import { ApiErro } from "@/lib/http";
 import { Aviso, Comanda, CorteComanda, Marca } from "@/ui/componentes";
 import { Icone } from "@/ui/Icone";
 import { hora } from "../pedidos/ticket";
 import { apiLoja } from "./api";
-import { linkWhatsapp } from "./Loja";
 import "./loja.css";
 
 const INTERVALO_MS = 15_000;
 
+type Passo = { status: Exclude<OrderStatus, "cancelado">; nome: string; detalhe: string };
+
 /** Os passos na língua do cliente (a cozinha fala "novo"; o cliente lê "recebido"). */
-const PASSOS: { status: Exclude<OrderStatus, "cancelado">; nome: string; detalhe: string }[] = [
+const NA_COZINHA: Passo[] = [
   { status: "novo", nome: "Recebido", detalhe: "O restaurante já viu o seu pedido." },
   { status: "preparo", nome: "Em preparo", detalhe: "A cozinha está preparando." },
+];
+const PASSOS_RETIRADA: Passo[] = [
+  ...NA_COZINHA,
   { status: "pronto", nome: "Pronto para retirar", detalhe: "Pode buscar no balcão." },
   { status: "entregue", nome: "Retirado", detalhe: "Bom apetite!" },
 ];
+const PASSOS_ENTREGA: Passo[] = [
+  ...NA_COZINHA,
+  { status: "pronto", nome: "Pronto", detalhe: "Falta só o entregador sair." },
+  { status: "saiu", nome: "Saiu para entrega", detalhe: "Está a caminho de você." },
+  { status: "entregue", nome: "Entregue", detalhe: "Bom apetite!" },
+];
 
-/** Página que o cliente deixa aberta no celular: atualiza sozinha até o pedido ser retirado. */
+/** Página que o cliente deixa aberta no celular: atualiza sozinha até o pedido chegar ou ser retirado. */
 export function AcompanharPedido() {
   const { codigo = "", id = "" } = useParams();
   const [pedido, setPedido] = useState<PublicOrder | null>(null);
@@ -61,7 +72,9 @@ export function AcompanharPedido() {
     );
   }
 
-  const atual = PASSOS.findIndex((p) => p.status === pedido.status);
+  const { delivery } = pedido;
+  const passos = delivery ? PASSOS_ENTREGA : PASSOS_RETIRADA;
+  const atual = passos.findIndex((p) => p.status === pedido.status);
   const cancelado = pedido.status === "cancelado";
 
   return (
@@ -87,7 +100,7 @@ export function AcompanharPedido() {
           </Aviso>
         ) : (
           <ol className="passos" aria-label="Andamento do pedido">
-            {PASSOS.map((p, i) => (
+            {passos.map((p, i) => (
               <li
                 key={p.status}
                 className={i < atual ? "passo-feito" : i === atual ? "passo-atual" : undefined}
@@ -103,6 +116,23 @@ export function AcompanharPedido() {
               </li>
             ))}
           </ol>
+        )}
+
+        {delivery && (
+          <p className="acompanhar-endereco">
+            <Icone nome="entrega" tamanho={20} />
+            <span>
+              {delivery.address ? (
+                <>
+                  <strong>{addressLines(delivery.address)[0]}</strong>
+                  <br />
+                  {addressLines(delivery.address)[1]}
+                </>
+              ) : (
+                `Entrega em ${delivery.district}`
+              )}
+            </span>
+          </p>
         )}
 
         <CorteComanda />
@@ -122,10 +152,22 @@ export function AcompanharPedido() {
               <span className="num">{formatMoney(i.totalCents)}</span>
             </li>
           ))}
+          {delivery && (
+            <li>
+              <span>Entrega</span>
+              <span className="num">{delivery.feeCents ? formatMoney(delivery.feeCents) : "Grátis"}</span>
+            </li>
+          )}
         </ul>
         <div className="loja-total">
           <span>
-            Total{pedido.paymentMethod && <span className="suave"> ({PAYMENT_LABELS[pedido.paymentMethod]} na retirada)</span>}
+            Total
+            {pedido.paymentMethod && (
+              <span className="suave">
+                {" "}
+                ({PAYMENT_LABELS[pedido.paymentMethod]} na {delivery ? "entrega" : "retirada"})
+              </span>
+            )}
           </span>
           <strong className="numeral">{formatMoney(pedido.totalCents)}</strong>
         </div>

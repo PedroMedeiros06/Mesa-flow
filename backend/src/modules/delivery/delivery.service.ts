@@ -3,12 +3,15 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import {
   MAX_DELIVERY_AREAS,
   placeKey,
+  type DeliveryAddress,
+  type DeliveryArea,
   type deliveryAreaEditSchema,
   type deliveryAreasInputSchema,
+  type deliveryInputSchema,
   type DeliverySettings,
 } from "@mesaflow/shared";
 import type { z } from "zod";
-import { DB, type Database } from "../../db/database.module.js";
+import { DB, type Database, type Transaction } from "../../db/database.module.js";
 import { companies, deliveryAreas } from "../../db/schema.js";
 
 const conflito = (message: string) => new ConflictException({ statusCode: 409, message });
@@ -18,6 +21,14 @@ function pgCode(erro: unknown): string | undefined {
   const e = erro as { code?: string; cause?: { code?: string } };
   return e.code ?? e.cause?.code;
 }
+
+const campos = {
+  id: deliveryAreas.id,
+  state: deliveryAreas.state,
+  city: deliveryAreas.city,
+  district: deliveryAreas.district,
+  feeCents: deliveryAreas.feeCents,
+};
 
 /** Bairros atendidos e a taxa de cada um. */
 @Injectable()
@@ -36,13 +47,7 @@ export class DeliveryService {
         .from(companies)
         .where(eq(companies.id, companyId)),
       this.conn
-        .select({
-          id: deliveryAreas.id,
-          state: deliveryAreas.state,
-          city: deliveryAreas.city,
-          district: deliveryAreas.district,
-          feeCents: deliveryAreas.feeCents,
-        })
+        .select(campos)
         .from(deliveryAreas)
         .where(eq(deliveryAreas.companyId, companyId))
         .orderBy(asc(deliveryAreas.cityKey), asc(deliveryAreas.state), asc(deliveryAreas.districtKey)),
@@ -51,15 +56,33 @@ export class DeliveryService {
     return { enabled: c.enabled, areas, home: { state: c.state, city: c.city } };
   }
 
-  /** O cliente pode pedir entrega? Precisa estar ligada e ter pelo menos um bairro com taxa. */
-  async available(companyId: string): Promise<boolean> {
-    const [linha] = await this.conn
-      .select({ id: deliveryAreas.id })
+  /** Bairros em que o cliente pode pedir entrega. Vazio = só retirada: entrega desligada ou nenhuma taxa cadastrada. */
+  async publicAreas(companyId: string): Promise<DeliveryArea[]> {
+    return this.conn
+      .select(campos)
       .from(deliveryAreas)
       .innerJoin(companies, eq(companies.id, deliveryAreas.companyId))
       .where(and(eq(deliveryAreas.companyId, companyId), eq(companies.deliveryEnabled, true)))
-      .limit(1);
-    return !!linha;
+      .orderBy(asc(deliveryAreas.cityKey), asc(deliveryAreas.state), asc(deliveryAreas.districtKey));
+  }
+
+  /** Endereço e taxa para gravar no pedido. Bairro, cidade e taxa vêm do cadastro do restaurante, nunca do cliente. */
+  async forOrder(
+    tx: Transaction,
+    companyId: string,
+    dados: z.output<typeof deliveryInputSchema>,
+  ): Promise<{ address: DeliveryAddress; feeCents: number }> {
+    const [area] = await tx
+      .select(campos)
+      .from(deliveryAreas)
+      .innerJoin(companies, eq(companies.id, deliveryAreas.companyId))
+      .where(and(eq(deliveryAreas.companyId, companyId), eq(deliveryAreas.id, dados.areaId), eq(companies.deliveryEnabled, true)));
+    if (!area) throw conflito("O restaurante não está entregando nesse bairro agora. Escolha outro bairro ou retire no local.");
+    const { cep, street, number, complement, reference } = dados;
+    return {
+      address: { cep, street, number, complement, reference, district: area.district, city: area.city, state: area.state },
+      feeCents: area.feeCents,
+    };
   }
 
   async setEnabled(companyId: string, enabled: boolean): Promise<DeliverySettings> {

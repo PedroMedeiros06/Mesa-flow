@@ -89,7 +89,8 @@ export function ResumoDia() {
             ))}
           </dl>
           <p className="suave resumo-nota">
-            Taxa de serviço {formatMoney(r.serviceFeeCents)}. Descontos {formatMoney(r.discountCents)}.
+            Taxa de serviço {formatMoney(r.serviceFeeCents)}.
+            {r.deliveryFeeCents > 0 && ` Taxas de entrega ${formatMoney(r.deliveryFeeCents)}.`} Descontos {formatMoney(r.discountCents)}.
             {r.cancelled.count > 0 &&
               ` ${r.cancelled.count} ${r.cancelled.count === 1 ? "pedido cancelado" : "pedidos cancelados"} (${formatMoney(r.cancelled.totalCents)}).`}
           </p>

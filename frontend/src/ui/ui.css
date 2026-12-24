@@ -281,6 +281,15 @@
   overflow-wrap: anywhere;
   cursor: pointer;
 }
+.lista-opcoes li:has(.lista-detalhe) {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.lista-detalhe {
+  flex: none;
+  color: var(--tinta-2);
+}
 .lista-opcoes li.ativa {
   background: var(--papel-2);
 }

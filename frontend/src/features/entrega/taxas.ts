@@ -62,3 +62,26 @@ export function situacao({ enabled, areas }: Pick<DeliverySettings, "enabled" | 
   else if (menor === maior) faixa = `Taxa de ${textoTaxa(menor)}`;
   return { titulo: `Entrega em ${contar(areas.length)}`, texto: `${faixa}${cidades > 1 ? `, em ${cidades} cidades` : ""}.` };
 }
+
+/** Nome do bairro na lista do cliente. Com mais de uma cidade, a cidade vai junto: "Centro, Santos/SP". */
+export function nomeDaArea(area: DeliveryArea, areas: DeliveryArea[]): string {
+  return porCidade(areas).length > 1 ? `${area.district}, ${area.city}/${area.state}` : area.district;
+}
+
+/** Para o cliente, antes de montar o pedido: "Entregamos em 6 bairros, a partir de R$ 5,00". */
+export function resumoParaCliente(areas: DeliveryArea[]): string {
+  const onde = areas.length === 1 ? areas[0]!.district : contar(areas.length);
+  const taxas = areas.map((a) => a.feeCents);
+  const [menor, maior] = [Math.min(...taxas), Math.max(...taxas)];
+  if (maior === 0) return `Entrega grátis em ${onde}`;
+  if (menor === maior) return `Entregamos em ${onde} por ${formatMoney(menor)}`;
+  return `Entregamos em ${onde}, ${menor === 0 ? "alguns com entrega grátis" : `a partir de ${formatMoney(menor)}`}`;
+}
+
+/** Curto, para o botão "Entrega" da sacola: "R$ 8,00", "De R$ 5,00 a R$ 15,00" ou "Grátis". */
+export function resumoTaxas(areas: DeliveryArea[]): string {
+  const taxas = areas.map((a) => a.feeCents);
+  const [menor, maior] = [Math.min(...taxas), Math.max(...taxas)];
+  if (menor === maior) return textoTaxa(menor);
+  return menor === 0 ? `Até ${formatMoney(maior)}` : `De ${formatMoney(menor)} a ${formatMoney(maior)}`;
+}

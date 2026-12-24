@@ -1,6 +1,6 @@
 import { ConflictException, HttpException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { and, eq } from "drizzle-orm";
-import type { Order, PublicOrder, Storefront, storefrontOrderInputSchema } from "@mesaflow/shared";
+import { ACTIVE_STATUSES, type Order, type PublicOrder, type Storefront, type storefrontOrderInputSchema } from "@mesaflow/shared";
 import type { z } from "zod";
 import { DB, type Database } from "../../db/database.module.js";
 import { companies } from "../../db/schema.js";
@@ -52,10 +52,10 @@ export class StorefrontService {
 
   async show(code: string): Promise<Storefront> {
     const { id, ...company } = await this.loja(code);
-    const [menu, featured, deliveryAvailable, [endereco]] = await Promise.all([
+    const [menu, featured, deliveryAreas, [endereco]] = await Promise.all([
       this.orders.menu(id),
       this.orders.maisPedidos(id, MAIS_PEDIDOS),
-      this.entrega.available(id),
+      this.entrega.publicAreas(id),
       this.conn
         .select({
           addressStreet: companies.addressStreet,
@@ -67,16 +67,18 @@ export class StorefrontService {
         .from(companies)
         .where(eq(companies.id, id)),
     ]);
-    return { company: { ...company, address: endereco ? enderecoEmLinha(endereco) : null }, menu, featured, deliveryAvailable };
+    return { company: { ...company, address: endereco ? enderecoEmLinha(endereco) : null }, menu, featured, deliveryAreas };
   }
 
   async order(code: string, data: PedidoVitrine): Promise<{ order: PublicOrder; created: boolean }> {
     const { id: companyId, ...company } = await this.loja(code);
+    const { delivery, ...pedido } = data;
     try {
       const { order, created } = await this.orders.registrar(companyId, null, {
-        ...data,
+        ...pedido,
         origin: "vitrine",
         discount: null,
+        delivery: delivery ? (tx) => this.entrega.forOrder(tx, companyId, delivery) : undefined,
       });
       return { order: publico(order, company), created };
     } catch (erro) {
@@ -102,6 +104,7 @@ export class StorefrontService {
 }
 
 function publico(o: Order, company: PublicOrder["company"]): PublicOrder {
+  const andando = (ACTIVE_STATUSES as readonly string[]).includes(o.status);
   return {
     id: o.id,
     number: o.number,
@@ -114,6 +117,12 @@ function publico(o: Order, company: PublicOrder["company"]): PublicOrder {
     statusChangedAt: o.statusChangedAt,
     cancelReason: o.cancelReason,
     items: o.items,
+    delivery: o.deliveryAddress && {
+      feeCents: o.deliveryFeeCents,
+      district: o.deliveryAddress.district,
+      // Quem tem o link confere o endereço enquanto o pedido anda; depois ele não precisa ficar exposto.
+      address: andando ? o.deliveryAddress : null,
+    },
     company,
   };
 }

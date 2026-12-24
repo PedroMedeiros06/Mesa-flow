@@ -137,6 +137,32 @@ describe("Início: resumo do dia", () => {
     expect(r.last7Days.slice(0, 6).every((d) => d.salesCents === 0)).toBe(true);
   });
 
+  it("taxa de entrega entra nas vendas e aparece à parte, sem contar pedido cancelado", async () => {
+    const areas = (await como(dono).post("/api/delivery/areas").send({ state: "SP", city: "Santos", districts: ["Gonzaga"], feeCents: 700 }).expect(201)).body.areas;
+    const entregar = async () =>
+      (
+        await http()
+          .post(`/api/storefront/${codigo}/orders`)
+          .send({
+            clientRequestId: randomUUID(),
+            customerName: "Ana",
+            customerPhone: "11999998888",
+            paymentMethod: "pix",
+            items: [{ productId: refri, quantity: 1 }],
+            delivery: { areaId: areas[0].id, street: "Rua A", number: "1" },
+          })
+          .expect(201)
+      ).body.id as string;
+    await entregar();
+    await como(dono).post(`/api/orders/${await entregar()}/cancel`).send({ reason: "Desistiu" }).expect(200);
+    await balcao([{ productId: pizza, quantity: 1 }]);
+    expect(await resumo()).toMatchObject({
+      salesCents: 5000 + 800 + 700,
+      deliveryFeeCents: 700,
+      byOrigin: { vitrine: { count: 1, totalCents: 1500 } },
+    });
+  });
+
   it("outro dia, outro restaurante e sem permissão", async () => {
     await balcao([{ productId: pizza, quantity: 1 }]);
     const ontem = await resumo(dono, "?date=2020-01-01");

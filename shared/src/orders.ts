@@ -1,39 +1,60 @@
 import { z } from "zod";
+import { deliveryAddressSchema, deliveryAreaSchema, deliveryInputSchema } from "./delivery.js";
 import { MAX_CENTS } from "./money.js";
 
 // Pedidos de balcão (e, nas próximas etapas, da vitrine e das mesas).
 // O cliente manda só o que escolheu; o preço é sempre calculado no servidor com a função abaixo,
 // e a tela usa a mesma função para mostrar o total antes de enviar.
 
-export const ORDER_STATUSES = ["novo", "preparo", "pronto", "entregue", "cancelado"] as const;
+export const ORDER_STATUSES = ["novo", "preparo", "pronto", "saiu", "entregue", "cancelado"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   novo: "Novo",
   preparo: "Em preparo",
   pronto: "Pronto",
+  saiu: "Saiu para entrega",
   entregue: "Entregue",
   cancelado: "Cancelado",
 };
 
-/** Para onde cada status pode ir pela fila da cozinha (cancelar é outra ação). Voltar um passo corrige engano. */
-export const ORDER_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
+/**
+ * Para onde cada status pode ir pela fila (cancelar é outra ação). O primeiro de cada lista é o próximo
+ * passo natural, o botão grande da cozinha; o outro pula um passo ou volta, para corrigir engano.
+ */
+const PASSOS_RETIRADA: Record<OrderStatus, readonly OrderStatus[]> = {
   novo: ["preparo", "pronto"],
   preparo: ["pronto", "novo"],
   pronto: ["entregue", "preparo"],
+  saiu: [],
   entregue: [],
   cancelado: [],
 };
-
-/** Próximo passo natural (o botão grande da cozinha). */
-export const NEXT_STATUS: Partial<Record<OrderStatus, OrderStatus>> = {
-  novo: "preparo",
-  preparo: "pronto",
-  pronto: "entregue",
+/** Pedido para entrega tem um passo a mais: sair com o entregador. */
+const PASSOS_ENTREGA: Record<OrderStatus, readonly OrderStatus[]> = {
+  ...PASSOS_RETIRADA,
+  pronto: ["saiu", "preparo"],
+  saiu: ["entregue", "pronto"],
 };
 
-/** Pedidos ainda na fila da cozinha. */
-export const ACTIVE_STATUSES = ["novo", "preparo", "pronto"] as const satisfies readonly OrderStatus[];
+export function orderTransitions(status: OrderStatus, delivery: boolean): readonly OrderStatus[] {
+  return (delivery ? PASSOS_ENTREGA : PASSOS_RETIRADA)[status];
+}
+
+export function nextStatus(status: OrderStatus, delivery: boolean): OrderStatus | undefined {
+  return orderTransitions(status, delivery)[0];
+}
+
+const ANTERIOR: Partial<Record<OrderStatus, OrderStatus>> = { preparo: "novo", pronto: "preparo", saiu: "pronto" };
+/** Passo anterior, para desfazer um toque errado. */
+export function previousStatus(status: OrderStatus): OrderStatus | undefined {
+  return ANTERIOR[status];
+}
+
+/** Colunas da tela da cozinha. */
+export const KITCHEN_STATUSES = ["novo", "preparo", "pronto"] as const satisfies readonly OrderStatus[];
+/** Pedidos em andamento: na cozinha ou a caminho do cliente. */
+export const ACTIVE_STATUSES = [...KITCHEN_STATUSES, "saiu"] as const satisfies readonly OrderStatus[];
 
 export const ORDER_ORIGINS = ["balcao", "vitrine", "mesa"] as const;
 export type OrderOrigin = (typeof ORDER_ORIGINS)[number];
@@ -68,17 +89,17 @@ export function unitPrice(product: { priceCents: number; promoPriceCents: number
 }
 
 /**
- * Subtotal, desconto e total. Percentual arredonda para o centavo mais próximo;
- * o desconto nunca passa do subtotal.
+ * Subtotal, desconto, taxa de entrega e total. Percentual arredonda para o centavo mais próximo;
+ * o desconto vale só para os itens (nunca passa do subtotal), não para a taxa.
  */
-export function orderTotals(itemTotals: number[], discount?: Discount | null) {
+export function orderTotals(itemTotals: number[], discount?: Discount | null, deliveryFeeCents = 0) {
   const subtotalCents = itemTotals.reduce((s, t) => s + t, 0);
   let discountCents = 0;
   if (discount) {
     discountCents = discount.kind === "valor" ? discount.value : Math.round((subtotalCents * discount.value) / 100);
     discountCents = Math.min(Math.max(discountCents, 0), subtotalCents);
   }
-  return { subtotalCents, discountCents, totalCents: subtotalCents - discountCents };
+  return { subtotalCents, discountCents, deliveryFeeCents, totalCents: subtotalCents - discountCents + deliveryFeeCents };
 }
 
 // ---------- entrada ----------
@@ -167,9 +188,13 @@ export const orderSchema = z.object({
   paymentMethod: z.enum(PAYMENT_METHODS).nullable(),
   subtotalCents: z.number().int(),
   discountCents: z.number().int(),
+  /** Já somada no total. Zero quando não é entrega (ou a entrega é grátis). */
+  deliveryFeeCents: z.number().int(),
   totalCents: z.number().int(),
   receivedCents: z.number().int().nullable(),
   changeCents: z.number().int(),
+  /** Null = não é entrega (retirada, balcão ou mesa). */
+  deliveryAddress: deliveryAddressSchema.nullable(),
   createdByName: z.string().nullable(),
   createdAt: z.string(),
   statusChangedAt: z.string(),
@@ -223,6 +248,10 @@ export const storefrontOrderInputSchema = z.object({
     .array(orderItemInputSchema)
     .min(1, "Adicione pelo menos um item")
     .max(MAX_ORDER_ITEMS, `No máximo ${MAX_ORDER_ITEMS} itens por pedido`),
+  /** Null = o cliente retira no local. */
+  delivery: deliveryInputSchema.nullable().default(null),
+  /** Total que a tela mostrou. Se um preço ou a taxa mudou nesse meio tempo, a API avisa em vez de cobrar outro valor. */
+  expectedTotalCents: z.number().int().min(0).nullable().default(null),
 });
 export type StorefrontOrderInput = z.input<typeof storefrontOrderInputSchema>;
 
@@ -235,8 +264,8 @@ export const storefrontSchema = z.object({
     address: z.string().nullable().default(null),
   }),
   menu: sellableMenuSchema,
-  /** false = só retirada no local (entrega desligada ou sem taxa cadastrada). */
-  deliveryAvailable: z.boolean().default(false),
+  /** Bairros em que dá para pedir entrega, com a taxa. Vazio = só retirada no local. */
+  deliveryAreas: z.array(deliveryAreaSchema).default([]),
   /** Ids dos produtos mais pedidos, do mais vendido para o menos. */
   featured: z.array(z.uuid()).default([]),
 });
@@ -257,5 +286,16 @@ export const publicOrderSchema = orderSchema
     cancelReason: true,
     items: true,
   })
-  .extend({ company: z.object({ code: z.string(), name: z.string(), whatsapp: z.string().nullable() }) });
+  .extend({
+    company: z.object({ code: z.string(), name: z.string(), whatsapp: z.string().nullable() }),
+    /** Null = retirada. */
+    delivery: z
+      .object({
+        feeCents: z.number().int(),
+        district: z.string(),
+        /** Some quando o pedido termina: o link continua valendo, mas o endereço não precisa ficar exposto. */
+        address: deliveryAddressSchema.nullable(),
+      })
+      .nullable(),
+  });
 export type PublicOrder = z.infer<typeof publicOrderSchema>;

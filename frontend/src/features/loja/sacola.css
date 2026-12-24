@@ -1,0 +1,252 @@
+/* Sacola do cardápio online: tela cheia no celular, painel à direita no computador. */
+.sacola {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(480px, 100vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--fundo);
+  color: var(--tinta);
+  box-shadow: var(--sombra);
+}
+.sacola::backdrop {
+  background: rgb(27 19 12 / 0.55);
+}
+/* Com a sacola aberta, só ela rola. */
+html:has(.sacola[open]) {
+  overflow: hidden;
+}
+.sacola-dentro {
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.sacola-topo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 68px;
+  padding: calc(8px + env(safe-area-inset-top)) 12px 8px 20px;
+  border-bottom: 2px solid var(--linha);
+}
+.sacola-topo > .icone-btn:first-child {
+  margin-left: -10px;
+}
+.sacola-topo h2 {
+  flex: 1;
+  font-size: var(--t-xl);
+  font-stretch: 82%;
+  font-weight: 800;
+}
+.sacola-topo .icone-btn {
+  width: 44px;
+  height: 44px;
+}
+.sacola-corpo {
+  padding: 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* ---------- itens ---------- */
+.sacola-itens {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sacola-itens li {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 14px;
+  padding: 16px 0;
+  border-bottom: 2px solid var(--linha);
+}
+.sacola-itens li:first-child {
+  padding-top: 0;
+}
+.sacola-itens img,
+.sacola-sem-foto {
+  width: 72px;
+  height: 72px;
+  border-radius: var(--raio-md);
+  object-fit: cover;
+  background: var(--papel-2);
+}
+.sacola-sem-foto {
+  display: grid;
+  place-items: center;
+  color: var(--laranja-texto);
+  font: 800 var(--t-xl) / 1 var(--fonte-titulo);
+  font-stretch: 80%;
+}
+.sacola-item {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  align-content: start;
+}
+.sacola-item > strong {
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.sacola-escolhas {
+  font-size: var(--t-sm);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.sacola-item-base {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+}
+.sacola-mais {
+  min-height: 44px;
+  margin-top: 8px;
+}
+
+/* ---------- entrega, dados e pagamento ---------- */
+.sacola-form {
+  display: grid;
+  gap: 28px;
+}
+.sacola-form fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 14px;
+}
+.sacola-form legend {
+  padding: 0;
+  margin-bottom: 14px;
+  font: 800 var(--t-lg) / 1.2 var(--fonte-titulo);
+  font-stretch: 85%;
+}
+.sacola-modos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.sacola-modos button {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+  align-content: start;
+  padding: 14px;
+  border: 2px solid var(--linha);
+  border-radius: 14px;
+  background: var(--papel);
+  text-align: left;
+  cursor: pointer;
+}
+.sacola-modos button svg {
+  margin-bottom: 8px;
+}
+.sacola-modos button span {
+  font-size: var(--t-sm);
+  line-height: 1.35;
+  color: var(--tinta-2);
+}
+.sacola-modos button[aria-pressed="true"] {
+  border-color: var(--laranja);
+  background: var(--laranja);
+  color: var(--sobre-cor);
+}
+.sacola-modos button[aria-pressed="true"] span {
+  color: inherit;
+}
+.sacola-endereco {
+  display: grid;
+  gap: 14px;
+}
+.sacola-dupla {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.sacola-aviso {
+  padding: 12px 14px;
+  border: 2px solid var(--ambar);
+  border-radius: var(--raio-md);
+  background: var(--papel);
+  font-weight: 600;
+  line-height: 1.45;
+}
+.sacola-retirar {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--raio-md);
+  background: var(--papel-2);
+}
+.sacola-retirar svg {
+  flex: none;
+  margin-top: 2px;
+}
+.sacola-retirar a,
+.sacola-privacidade a {
+  color: var(--laranja-texto);
+  font-weight: 700;
+}
+.sacola-privacidade {
+  font-size: var(--t-sm);
+}
+
+/* ---------- total e botão, sempre à vista ---------- */
+.sacola-pe {
+  display: grid;
+  gap: 12px;
+  padding: 14px 20px calc(16px + env(safe-area-inset-bottom));
+  border-top: 2px solid var(--linha);
+  background: var(--papel);
+}
+.sacola-pe .btn {
+  min-height: 54px;
+  font-size: var(--t-md);
+}
+.sacola-total dt {
+  font-weight: 800;
+}
+.sacola-total dd {
+  font-size: var(--t-2xl);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sacola[open] {
+    animation: sacola-entra 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+@keyframes sacola-entra {
+  from {
+    transform: translateX(40px);
+    opacity: 0;
+  }
+}
+
+/* ---------- onde entregamos ---------- */
+.bairros-cidade h3 {
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--tinta);
+  font-size: var(--t-lg);
+  font-stretch: 85%;
+  font-weight: 800;
+}
+.bairros-cidade ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.bairros-cidade li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 2px dashed var(--linha);
+}

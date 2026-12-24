@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { buscarCep, mascaraCep } from "@/lib/cep";
 import { OPCOES_UF } from "@/lib/cidades";
 import { Campo, Seletor } from "@/ui/componentes";
 
@@ -13,16 +14,6 @@ export interface Endereco {
 }
 
 export const enderecoVazio: Endereco = { cep: "", street: "", number: "", complement: "", district: "", city: "", state: "" };
-
-const mascaraCep = (v: string) => v.replace(/\D/g, "").slice(0, 8).replace(/^(\d{5})(\d)/, "$1-$2");
-
-interface ViaCep {
-  logradouro?: string;
-  bairro?: string;
-  localidade?: string;
-  uf?: string;
-  erro?: boolean | string;
-}
 
 /**
  * Campos de endereço. Com o CEP completo, busca rua, bairro, cidade e estado no ViaCEP (serviço
@@ -45,32 +36,25 @@ export function CamposEndereco({
 
   const mudar = (campo: keyof Endereco, v: string) => aoMudar({ ...valor, [campo]: v });
 
-  async function buscarCep(mascarado: string) {
-    const cep = mascarado.replace(/\D/g, "");
-    if (cep.length !== 8 || cep === ultimaBusca.current) return;
+  async function preencher(cep: string) {
+    if (cep.length < 9 || cep === ultimaBusca.current) return;
     ultimaBusca.current = cep;
     setBuscando(true);
     setAviso(null);
-    try {
-      const res = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
-      const d = (await res.json()) as ViaCep;
-      if (!res.ok || d.erro) {
-        setAviso("CEP não encontrado. Confira o número ou preencha o endereço à mão.");
-        return;
-      }
+    const d = await buscarCep(cep);
+    setBuscando(false);
+    if (d === "nao-existe") setAviso("CEP não encontrado. Confira o número ou preencha o endereço à mão.");
+    else if (d === "falhou") setAviso("Não deu para buscar o CEP agora. Preencha o endereço à mão.");
+    else {
       aoMudar({
         ...valor,
-        cep: mascarado,
-        street: d.logradouro || valor.street,
-        district: d.bairro || valor.district,
-        city: d.localidade || valor.city,
-        state: d.uf || valor.state,
+        cep,
+        street: d.street || valor.street,
+        district: d.district || valor.district,
+        city: d.city || valor.city,
+        state: d.state || valor.state,
       });
       numero.current?.focus();
-    } catch {
-      setAviso("Não deu para buscar o CEP agora. Preencha o endereço à mão.");
-    } finally {
-      setBuscando(false);
     }
   }
 
@@ -87,7 +71,7 @@ export function CamposEndereco({
           onChange={(e) => {
             const m = mascaraCep(e.target.value);
             mudar("cep", m);
-            void buscarCep(m);
+            void preencher(m);
           }}
           erro={erros.cep}
           ajuda={buscando ? "Buscando endereço..." : (aviso ?? "Com o CEP, a rua, o bairro e a cidade são preenchidos sozinhos.")}

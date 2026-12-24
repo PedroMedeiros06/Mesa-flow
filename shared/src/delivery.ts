@@ -21,6 +21,31 @@ export function placeKey(nome: string): string {
     .trim();
 }
 
+/** Abreviações comuns em nome de bairro: o dono escreve "Jd. Paulista" e o CEP devolve "Jardim Paulista". */
+const POR_EXTENSO: Record<string, string> = {
+  jd: "jardim", jrd: "jardim", vl: "vila", v: "vila", pq: "parque", pque: "parque", prq: "parque", res: "residencial",
+  cj: "conjunto", conj: "conjunto", hab: "habitacional", cond: "condominio", ch: "chacara", chac: "chacara", st: "setor",
+  s: "sao", sta: "santa", sto: "santo", n: "nossa", sra: "senhora", sr: "senhor", dr: "doutor", dra: "doutora",
+  prof: "professor", profa: "professora", pe: "padre", cel: "coronel", cap: "capitao", mal: "marechal", gal: "general",
+  gen: "general", pres: "presidente", eng: "engenheiro", dep: "deputado", gov: "governador",
+};
+const porExtenso = (nome: string) =>
+  placeKey(nome)
+    .split(" ")
+    .map((p) => POR_EXTENSO[p] ?? p)
+    .join(" ");
+
+/** Acha o bairro atendido que corresponde ao que o CEP devolveu, mesmo com o nome abreviado. */
+export function findArea<A extends { state: string; city: string; district: string }>(
+  areas: A[],
+  lugar: { state: string; city: string; district: string },
+): A | undefined {
+  const cidade = placeKey(lugar.city);
+  const bairro = porExtenso(lugar.district);
+  if (!bairro) return undefined;
+  return areas.find((a) => a.state === lugar.state && placeKey(a.city) === cidade && porExtenso(a.district) === bairro);
+}
+
 /** Separa o texto colado pelo dono: um bairro por linha, ou por vírgula ou ponto e vírgula. Repetido conta uma vez. */
 export function splitDistricts(texto: string): string[] {
   const vistos = new Map<string, string>();
@@ -80,6 +105,48 @@ export const deliveryAreaSchema = z.object({
   feeCents: z.number().int(),
 });
 export type DeliveryArea = z.infer<typeof deliveryAreaSchema>;
+
+// ---------- endereço do pedido ----------
+
+/** Onde entregar, como fica guardado no pedido: cópia do momento, não muda se o dono mexer nos bairros. */
+export const deliveryAddressSchema = z.object({
+  /** Só dígitos, ou vazio (o cliente pode não saber). */
+  cep: z.string(),
+  street: z.string(),
+  number: z.string(),
+  complement: z.string(),
+  reference: z.string(),
+  district: z.string(),
+  city: z.string(),
+  state: z.string(),
+});
+export type DeliveryAddress = z.infer<typeof deliveryAddressSchema>;
+
+const curto = (max: number) => z.string().trim().max(max, `Use no máximo ${max} caracteres`);
+
+/** O que o cliente manda. O bairro vem da lista do restaurante, que é quem define a taxa. */
+export const deliveryInputSchema = z.object({
+  areaId: z.uuid({ error: "Escolha o bairro" }),
+  cep: z
+    .string()
+    .transform((v) => v.replace(/\D/g, ""))
+    .pipe(z.string().regex(/^(\d{8})?$/, "O CEP tem 8 números"))
+    .default(""),
+  street: curto(120).min(2, "Informe a rua"),
+  number: curto(20).min(1, "Informe o número (ou S/N)"),
+  complement: curto(80).default(""),
+  reference: curto(120).default(""),
+});
+export type DeliveryInput = z.input<typeof deliveryInputSchema>;
+
+/** Em duas linhas: "Rua dos Pinheiros, 870, apto 12" e "Pinheiros, São Paulo/SP, CEP 05422-010". */
+export function addressLines(a: DeliveryAddress): [string, string] {
+  const cep = a.cep ? `CEP ${a.cep.slice(0, 5)}-${a.cep.slice(5)}` : "";
+  return [
+    [a.street, a.number, a.complement].filter(Boolean).join(", "),
+    [a.district, `${a.city}/${a.state}`, cep].filter(Boolean).join(", "),
+  ];
+}
 
 export const deliverySettingsSchema = z.object({
   /** O dono quer trabalhar com entrega. Só vale de fato com pelo menos um bairro. */

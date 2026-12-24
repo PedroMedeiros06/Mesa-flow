@@ -27,24 +27,34 @@ function gravar(chave: string, valor: unknown) {
   }
 }
 
+const paraGuardar = (l: LinhaCarrinho): LinhaGuardada => ({
+  produtoId: l.produto.id,
+  quantidade: l.quantidade,
+  addonIds: l.addonIds,
+  removidos: l.removidos,
+  obs: l.obs,
+});
+
 export function guardarCarrinho(codigo: string, linhas: LinhaCarrinho[]) {
-  const dados: LinhaGuardada[] = linhas.map((l) => ({
-    produtoId: l.produto.id,
-    quantidade: l.quantidade,
-    addonIds: l.addonIds,
-    removidos: l.removidos,
-    obs: l.obs,
-  }));
+  const dados = linhas.map(paraGuardar);
   gravar(chaveCarrinho(codigo), dados.length ? dados : null);
 }
 
-/** Remonta o carrinho com o cardápio de agora: some o que saiu de venda ou esgotou. */
+/** Carrinho guardado neste aparelho, já com o cardápio de agora. */
 export function lerCarrinho(codigo: string, menu: SellableMenu): LinhaCarrinho[] {
   const dados = ler(chaveCarrinho(codigo));
-  if (!Array.isArray(dados)) return [];
+  return Array.isArray(dados) ? remontar(dados as LinhaGuardada[], menu) : [];
+}
+
+/** O carrinho da tela com o cardápio de agora: preços novos, e some o que saiu de venda ou esgotou. */
+export function atualizarCarrinho(linhas: LinhaCarrinho[], menu: SellableMenu): LinhaCarrinho[] {
+  return remontar(linhas.map(paraGuardar), menu);
+}
+
+function remontar(dados: LinhaGuardada[], menu: SellableMenu): LinhaCarrinho[] {
   const produtos = menu.categories.flatMap((c) => c.products);
   const linhas: LinhaCarrinho[] = [];
-  for (const [i, d] of (dados as LinhaGuardada[]).entries()) {
+  for (const [i, d] of dados.entries()) {
     const produto = produtos.find((p) => p.id === d?.produtoId);
     if (!produto || produto.soldOut || !Number.isInteger(d.quantidade) || d.quantidade < 1) continue;
     linhas.push({

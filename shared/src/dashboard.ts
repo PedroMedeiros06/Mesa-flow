@@ -21,6 +21,8 @@ export const dashboardSummarySchema = z.object({
   averageTicketCents: z.number().int(),
   serviceFeeCents: z.number().int(),
   discountCents: z.number().int(),
+  /** Taxas de entrega do dia, já somadas nas vendas. */
+  deliveryFeeCents: z.number().int(),
   byOrigin: z.object({ balcao: origem, vitrine: origem, mesa: origem }),
   cancelled: z.object({ count: z.number().int(), totalCents: z.number().int() }),
   openTabs: z.object({ count: z.number().int(), totalCents: z.number().int() }),

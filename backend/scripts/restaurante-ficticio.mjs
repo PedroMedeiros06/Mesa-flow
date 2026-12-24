@@ -1,5 +1,5 @@
 // Troca os dados do restaurante de teste por um restaurante fictício completo: cardápio, estoque,
-// duas semanas de vendas, mesas abertas e pedidos na cozinha. Rodar de novo deixa tudo como novo.
+// bairros de entrega, duas semanas de vendas, mesas abertas e pedidos na cozinha e na rua. Rodar de novo deixa tudo como novo.
 //
 //   npm run ficticio -w @mesaflow/backend                   só mostra o que seria apagado
 //   npm run ficticio -w @mesaflow/backend -- --confirmar    faz backup, apaga e monta
@@ -89,6 +89,13 @@ const CARDAPIO = {
     ["Torta de morango", "Pão de ló, morangos frescos e chantilly.", 1990, { Morango: 0.15 }],
   ],
 };
+
+// [taxa em centavos, bairros], perto é mais barato.
+const ENTREGA = [
+  [500, ["Pinheiros", "Vila Madalena"]],
+  [800, ["Jardim Paulista", "Sumaré", "Alto de Pinheiros"]],
+  [1200, ["Perdizes", "Itaim Bibi", "Butantã"]],
+];
 
 const CLIENTES = ["João", "Fernanda", "Lucas", "Camila", "Pedro", "Beatriz", "Rafael", "Juliana", "Marcos", "Aline"];
 // Pedidos típicos; os mais comuns aparecem mais vezes.
@@ -220,6 +227,13 @@ export async function montar(db, storage, log = console.log) {
     }
     log(`Cardápio pronto: ${Object.keys(prod).length} produtos, ${fotos} com foto.`);
 
+    const bairros = {};
+    for (const [feeCents, districts] of ENTREGA) {
+      const { areas } = await api("POST", "/delivery/areas", { state: "SP", city: "São Paulo", districts, feeCents });
+      for (const a of areas) bairros[a.district] = a.id;
+    }
+    log(`Entrega em ${Object.keys(bairros).length} bairros.`);
+
     const item = (nome, quantity = 1, extra = {}) => ({ productId: prod[nome].id, quantity, ...extra });
     const doCombo = (c) => c.map(([n, q]) => item(n, q));
     const vender = (itens, extra = {}) =>
@@ -297,11 +311,18 @@ export async function montar(db, storage, log = console.log) {
     await avancar(m7.orders[0].id, "pronto");
     await mesa(10, [[item("Bolinho de costela"), item("Chope Pilsen 400 ml", 4)]]);
     await avancar((await vender([item("Smash Duplo", 2), item("Refrigerante", 2)], { customerName: "João" })).id, "preparo");
-    // Telefone que não existe: ninguém recebe mensagem por engano.
-    await api("POST", `/storefront/${empresas[0].code}/orders`, {
-      clientRequestId: randomUUID(), customerName: "Fernanda", customerPhone: "11900000000", notes: "Retiro às 20h",
-      paymentMethod: "pix", items: [item("Laranjeira Burger"), item("Fritas rústicas"), item("Limonada suíça")],
-    }, null);
+    // Cardápio online. Telefone que não existe: ninguém recebe mensagem por engano.
+    const online = (customerName, paymentMethod, items, extra = {}) =>
+      api("POST", `/storefront/${empresas[0].code}/orders`, { clientRequestId: randomUUID(), customerName, customerPhone: "11900000000", paymentMethod, items, ...extra }, null);
+    const para = (bairro, street, number, extra = {}) => ({ delivery: { areaId: bairros[bairro], street, number, ...extra } });
+    await online("Fernanda", "pix", [item("Laranjeira Burger"), item("Fritas rústicas"), item("Limonada suíça")], { notes: "Retiro às 20h" });
+    await online("Camila", "credito", [item("Quatro Queijos"), item("Refrigerante", 2)], para("Vila Madalena", "Rua Harmonia", "210", { complement: "casa 2" }));
+    const pronto = await online("Rafael", "dinheiro", [item("Smash Duplo", 2), item("Fritas rústicas")],
+      { receivedCents: 15000, ...para("Pinheiros", "Rua dos Pinheiros", "1024", { complement: "apto 81", reference: "prédio de tijolinho" }) });
+    await avancar(pronto.id, "pronto");
+    const naRua = await online("Juliana", "pix", [item("Margherita"), item("Petit gâteau")], para("Sumaré", "Rua Oscar Freire", "2250", { cep: "05409-012" }));
+    await avancar(naRua.id, "pronto");
+    await api("PATCH", `/orders/${naRua.id}/status`, { from: "pronto", to: "saiu" });
     await api("GET", "/table-codes?from=1&to=12");
 
     // Saldo de hoje: bacon abaixo do mínimo e morango zerado.

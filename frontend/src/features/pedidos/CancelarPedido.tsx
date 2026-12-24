@@ -4,7 +4,13 @@ import { ApiErro } from "@/lib/http";
 import { Aviso, Botao, Campo, Dialogo } from "@/ui/componentes";
 import { apiPedidos } from "./api";
 
-/** Cancelar com motivo. O estoque do pedido volta inteiro. */
+/** Depois que saiu para entrega a comida já foi feita: cancelar não devolve os ingredientes. */
+const devolveEstoque = (pedido: Order) => pedido.status !== "saiu";
+
+export const mensagemCancelado = (pedido: Order) =>
+  `Pedido ${pedido.number} cancelado.${devolveEstoque(pedido) ? " O estoque foi devolvido." : ""}`;
+
+/** Cancelar com motivo. Antes de sair para entrega, o estoque do pedido volta inteiro. */
 export function CancelarPedido({
   pedido,
   aoFechar,
@@ -38,7 +44,12 @@ export function CancelarPedido({
   return (
     <Dialogo aberto aoFechar={aoFechar} titulo={`Cancelar o pedido ${pedido.number}?`}>
       <form onSubmit={cancelar} noValidate style={{ display: "grid", gap: 16 }}>
-        <p className="suave">Os ingredientes voltam para o estoque. O pedido fica na lista do dia como cancelado.</p>
+        <p className="suave">
+          {devolveEstoque(pedido)
+            ? "Os ingredientes voltam para o estoque."
+            : "O pedido já saiu para entrega, então os ingredientes não voltam para o estoque."}{" "}
+          O pedido fica na lista do dia como cancelado.
+        </p>
         {erro && <Aviso>{erro}</Aviso>}
         <Campo
           rotulo="Motivo"

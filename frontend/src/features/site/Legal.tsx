@@ -143,7 +143,8 @@ export function Privacidade() {
         </li>
         <li>
           <strong>Cliente que pede pelo cardápio online:</strong> nome, telefone, observações do pedido, itens pedidos e
-          forma de pagamento escolhida.
+          forma de pagamento escolhida. Na entrega, também o endereço. No link de acompanhamento, o endereço deixa de
+          aparecer quando o pedido termina.
         </li>
         <li>
           <strong>Cliente à mesa, pelo QR:</strong> nenhum dado pessoal é pedido. A página mostra só a conta da mesa.
@@ -170,7 +171,8 @@ export function Privacidade() {
       <p>
         Só com quem precisa para o serviço funcionar: o provedor de banco de dados e login (Supabase) e o provedor de
         hospedagem [NOME DO PROVEDOR DE HOSPEDAGEM]. Esses serviços podem guardar dados em servidores fora do Brasil, com
-        as garantias exigidas pela LGPD. Também compartilhamos quando a lei ou uma autoridade exigir.
+        as garantias exigidas pela LGPD. Quando alguém digita um CEP, consultamos só esse número no ViaCEP, para
+        preencher a rua e o bairro. Também compartilhamos quando a lei ou uma autoridade exigir.
       </p>
 
       <h2>5. Por quanto tempo</h2>

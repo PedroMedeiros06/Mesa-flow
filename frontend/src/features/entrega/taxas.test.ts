@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DeliveryArea } from "@mesaflow/shared";
-import { jaCadastrados, listarComTaxa, porCidade, situacao, textoTaxa } from "./taxas";
+import { jaCadastrados, listarComTaxa, nomeDaArea, porCidade, resumoParaCliente, situacao, textoTaxa } from "./taxas";
 
 const a = (district: string, feeCents: number, city = "São Paulo", state = "SP"): DeliveryArea => ({
   id: crypto.randomUUID(), state, city, district, feeCents,
@@ -42,5 +42,20 @@ describe("tela Entrega", () => {
     expect(texto(a("Lapa", 0), a("Moema", 1500, "Santos"))).toBe("Taxas de grátis a R$ 15,00, em 2 cidades.");
     expect(texto(a("Lapa", 800), a("Moema", 800))).toBe("Taxa de R$ 8,00.");
     expect(texto(a("Lapa", 0))).toBe("Entrega grátis.");
+  });
+
+  it("resume a entrega para o cliente", () => {
+    const r = (...areas: DeliveryArea[]) => limpo(resumoParaCliente(areas));
+    expect(r(a("Lapa", 800))).toBe("Entregamos em Lapa por R$ 8,00");
+    expect(r(a("Lapa", 800), a("Moema", 500))).toBe("Entregamos em 2 bairros, a partir de R$ 5,00");
+    expect(r(a("Lapa", 0), a("Moema", 500))).toBe("Entregamos em 2 bairros, alguns com entrega grátis");
+    expect(r(a("Lapa", 0), a("Moema", 0))).toBe("Entrega grátis em 2 bairros");
+  });
+
+  it("a cidade só aparece no nome do bairro quando há mais de uma", () => {
+    const uma = [a("Centro", 1), a("Lapa", 1)];
+    expect(nomeDaArea(uma[0]!, uma)).toBe("Centro");
+    const duas = [a("Centro", 1), a("Centro", 1, "Santos")];
+    expect(duas.map((x) => nomeDaArea(x, duas))).toEqual(["Centro, São Paulo/SP", "Centro, Santos/SP"]);
   });
 });

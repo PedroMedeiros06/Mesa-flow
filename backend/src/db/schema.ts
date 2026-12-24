@@ -16,7 +16,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import type { MemberRole, MovementKind, OrderOrigin, OrderStatus, PaymentMethod, TabStatus, Unit } from "@mesaflow/shared";
+import type { DeliveryAddress, MemberRole, MovementKind, OrderOrigin, OrderStatus, PaymentMethod, TabStatus, Unit } from "@mesaflow/shared";
 
 // O drizzle-kit carrega este arquivo em CommonJS e não enxerga valores do @mesaflow/shared (ESM).
 // Por isso os papéis são repetidos aqui, e o tipo abaixo quebra a compilação se divergirem.
@@ -38,7 +38,7 @@ const _movimentosConferidos: Igual<MovementKind, (typeof MOVEMENT_KINDS)[number]
 void _unidadesConferidas;
 void _movimentosConferidos;
 
-const ORDER_STATUSES = ["novo", "preparo", "pronto", "entregue", "cancelado"] as const;
+const ORDER_STATUSES = ["novo", "preparo", "pronto", "saiu", "entregue", "cancelado"] as const;
 const ORDER_ORIGINS = ["balcao", "vitrine", "mesa"] as const;
 const PAYMENT_METHODS = ["dinheiro", "pix", "credito", "debito"] as const;
 const TAB_STATUSES = ["aberta", "fechada", "juntada"] as const;
@@ -428,6 +428,10 @@ export const orders = app
       paymentMethod: paymentMethod("payment_method"),
       subtotalCents: integer("subtotal_cents").notNull(),
       discountCents: integer("discount_cents").notNull().default(0),
+      // Entrega: cópia do endereço e da taxa do bairro no momento do pedido (a taxa já está no total).
+      // Endereço null = não é entrega (retirada, balcão ou mesa).
+      deliveryAddress: jsonb("delivery_address").$type<DeliveryAddress>(),
+      deliveryFeeCents: integer("delivery_fee_cents").notNull().default(0),
       totalCents: integer("total_cents").notNull(),
       receivedCents: integer("received_cents"),
       changeCents: integer("change_cents").notNull().default(0),
@@ -452,7 +456,8 @@ export const orders = app
         columns: [t.companyId, t.tabId],
         foreignColumns: [tabs.companyId, tabs.id],
       }).onDelete("restrict"),
-      check("orders_totals", sql`${t.subtotalCents} >= 0 and ${t.discountCents} between 0 and ${t.subtotalCents} and ${t.totalCents} = ${t.subtotalCents} - ${t.discountCents}`),
+      check("orders_totals", sql`${t.subtotalCents} >= 0 and ${t.discountCents} between 0 and ${t.subtotalCents} and ${t.totalCents} = ${t.subtotalCents} - ${t.discountCents} + ${t.deliveryFeeCents}`),
+      check("orders_delivery_fee", sql`${t.deliveryFeeCents} = 0 or (${t.deliveryAddress} is not null and ${t.deliveryFeeCents} between 0 and 20000)`),
     ],
   )
   .enableRLS();

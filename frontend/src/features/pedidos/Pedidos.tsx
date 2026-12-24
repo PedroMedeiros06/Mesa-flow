@@ -3,19 +3,20 @@ import {
   ACTIVE_STATUSES,
   can,
   formatMoney,
-  ORDER_ORIGIN_LABELS,
   ORDER_STATUS_LABELS,
   PAYMENT_LABELS,
   type Order,
   type OrderStatus,
 } from "@mesaflow/shared";
+import { linkWhatsapp, mascaraTelefone } from "@/lib/contato";
 import { ApiErro } from "@/lib/http";
 import { useSessao } from "@/lib/useSessao";
 import { Aviso, Botao, Campo, Dialogo, Etiqueta, type TomEtiqueta } from "@/ui/componentes";
 import type { NomeIcone } from "@/ui/Icone";
-import { linkWhatsapp, mascaraTelefone } from "../loja/Loja";
 import { apiPedidos } from "./api";
-import { CancelarPedido } from "./CancelarPedido";
+import { CancelarPedido, mensagemCancelado } from "./CancelarPedido";
+import { DadosEntrega } from "./DadosEntrega";
+import { destinoDo } from "./entrega";
 import { hora, TicketImpresso } from "./ticket";
 import "./pedidos.css";
 
@@ -31,6 +32,7 @@ export const TOM_STATUS: Record<OrderStatus, { tom: TomEtiqueta; icone: NomeIcon
   novo: { tom: "laranja", icone: "relogio" },
   preparo: { tom: "ambar", icone: "cozinha" },
   pronto: { tom: "feito", icone: "check" },
+  saiu: { tom: "feito", icone: "entrega" },
   entregue: { tom: "neutra", icone: "check" },
   cancelado: { tom: "brasa", icone: "fechar" },
 };
@@ -127,9 +129,10 @@ export function Pedidos() {
                   <button type="button" className="pedido-linha" onClick={() => setAberto(o)}>
                     <span className="numeral">{o.number}</span>
                     <span className="resumo">
-                      <strong>{o.tabLabel || o.customerName || ORDER_ORIGIN_LABELS[o.origin]}</strong>
+                      <strong>{o.tabLabel || o.customerName || destinoDo(o)}</strong>
                       <span className="suave">
-                        {hora(o.createdAt)}, {o.items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}
+                        {hora(o.createdAt)}, {o.deliveryAddress && `entrega em ${o.deliveryAddress.district}, `}
+                        {o.items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}
                       </span>
                     </span>
                     <Etiqueta {...TOM_STATUS[o.status]}>{ORDER_STATUS_LABELS[o.status]}</Etiqueta>
@@ -167,11 +170,13 @@ export function Pedidos() {
             <p>
               <Etiqueta {...TOM_STATUS[aberto.status]}>{ORDER_STATUS_LABELS[aberto.status]}</Etiqueta>{" "}
               <span className="suave">
-                {aberto.tabLabel ?? ORDER_ORIGIN_LABELS[aberto.origin]}, {hora(aberto.createdAt)}
+                {destinoDo(aberto)}, {hora(aberto.createdAt)}
+                {aberto.origin === "vitrine" && ", pelo cardápio online"}
                 {aberto.createdByName && `, lançado por ${aberto.createdByName}`}
               </span>
             </p>
-            {aberto.customerName && (
+            <DadosEntrega pedido={aberto} />
+            {aberto.customerName && !aberto.deliveryAddress && (
               <p>
                 Cliente: <strong>{aberto.customerName}</strong>
                 {aberto.customerPhone && (
@@ -209,6 +214,12 @@ export function Pedidos() {
                   <dd className="num">− {formatMoney(aberto.discountCents)}</dd>
                 </div>
               )}
+              {aberto.deliveryAddress && (
+                <div>
+                  <dt>Taxa de entrega</dt>
+                  <dd className="num">{aberto.deliveryFeeCents ? formatMoney(aberto.deliveryFeeCents) : "Grátis"}</dd>
+                </div>
+              )}
               <div>
                 <dt>
                   <strong>Total</strong>
@@ -240,7 +251,7 @@ export function Pedidos() {
             setCancelando(null);
             setAberto(null);
             setLista((l) => (l ?? []).map((x) => (x.id === p.id ? p : x)));
-            setRecado(`Pedido ${p.number} cancelado. O estoque foi devolvido.`);
+            setRecado(mensagemCancelado(cancelando));
           }}
         />
       )}

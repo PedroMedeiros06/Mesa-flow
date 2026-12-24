@@ -3,6 +3,8 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 export interface Opcao<V extends string = string> {
   valor: V;
   nome: string;
+  /** Texto menor à direita, ex.: a taxa do bairro. */
+  detalhe?: string;
 }
 
 const ALTURA_MAXIMA = 280;
@@ -94,6 +96,7 @@ export function ListaOpcoes<V extends string>({
           onMouseMove={() => i !== ativo && aoApontar(i)}
         >
           {o.nome}
+          {o.detalhe && <span className="lista-detalhe num">{o.detalhe}</span>}
         </li>
       ))}
       {opcoes.length === 0 && (

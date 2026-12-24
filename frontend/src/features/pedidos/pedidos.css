@@ -337,6 +337,37 @@
 .ticket-cliente {
   font-weight: 800;
 }
+.ticket-cliente .suave {
+  font-weight: 600;
+}
+.ticket-mesa svg {
+  vertical-align: -3px;
+}
+/* endereço, contato e cobrança de um pedido para entrega */
+.dados-entrega {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  font-size: var(--t-sm);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.dados-entrega a {
+  color: inherit;
+  font-weight: 800;
+  text-underline-offset: 3px;
+}
+.dados-entrega p > span {
+  display: block;
+}
+.dados-entrega-cobrar {
+  font-weight: 700;
+}
+.ticket .dados-entrega {
+  padding: 10px 12px;
+  border-radius: var(--raio-sm);
+  background: var(--papel-2);
+}
 .ticket-itens {
   list-style: none;
   margin: 0;
@@ -412,6 +443,54 @@
 @media (max-width: 1100px) {
   .cozinha-colunas {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- saíram para entrega ---------- */
+.na-rua {
+  margin-top: 36px;
+  scroll-margin-top: 16px;
+}
+.na-rua h2 {
+  padding-bottom: 8px;
+  border-bottom: 3px solid var(--tinta);
+  font-size: var(--t-xl);
+  font-stretch: 85%;
+  font-weight: 800;
+}
+.na-rua h2 .num {
+  margin-left: 6px;
+}
+.na-rua > ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.na-rua > ul > li {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) auto;
+  gap: 12px 20px;
+  align-items: center;
+  padding: 16px 0;
+  border-bottom: 2px dashed var(--linha);
+}
+.na-rua-numero {
+  display: grid;
+  gap: 4px;
+}
+.na-rua-numero .numeral {
+  font-size: var(--t-3xl);
+}
+.na-rua-numero .suave {
+  font-size: var(--t-sm);
+}
+@media (max-width: 720px) {
+  .na-rua > ul > li {
+    grid-template-columns: 76px minmax(0, 1fr);
+    align-items: start;
+  }
+  .na-rua > ul > li > .ticket-acoes {
+    grid-column: 1 / -1;
   }
 }
 

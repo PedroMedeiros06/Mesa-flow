@@ -1,20 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ACTIVE_STATUSES,
   can,
-  NEXT_STATUS,
-  ORDER_ORIGIN_LABELS,
+  KITCHEN_STATUSES,
+  nextStatus,
   ORDER_STATUS_LABELS,
+  previousStatus,
   type Order,
   type OrderStatus,
 } from "@mesaflow/shared";
 import { bipar } from "@/lib/bipe";
 import { ApiErro } from "@/lib/http";
 import { useSessao } from "@/lib/useSessao";
-import { Aviso, Botao, Comanda } from "@/ui/componentes";
+import { Aviso, Botao, classeBotao, Comanda } from "@/ui/componentes";
 import { Icone } from "@/ui/Icone";
 import { apiPedidos } from "./api";
-import { CancelarPedido } from "./CancelarPedido";
+import { CancelarPedido, mensagemCancelado } from "./CancelarPedido";
+import { DadosEntrega } from "./DadosEntrega";
+import { destinoDo } from "./entrega";
 import { minutosDesde, TicketImpresso } from "./ticket";
 import "./pedidos.css";
 
@@ -23,13 +25,18 @@ const INTERVALO_MS = 10_000;
 /** Depois disso o tempo de espera fica em destaque. */
 const ATRASO_MIN = 20;
 
+/** O que o botão grande diz, pelo status para onde ele leva. */
 const ACAO: Partial<Record<OrderStatus, string>> = {
-  novo: "Começar preparo",
-  preparo: "Marcar pronto",
-  pronto: "Entregue",
+  preparo: "Começar preparo",
+  pronto: "Marcar pronto",
+  saiu: "Saiu para entrega",
+  entregue: "Entregue",
 };
 
-/** Fila da cozinha em três colunas, relida sozinha, com aviso sonoro e impressão de 80 mm. */
+/**
+ * Fila da cozinha em três colunas, relida sozinha, com aviso sonoro e impressão de 80 mm. Embaixo, os pedidos
+ * que já saíram para entrega, até alguém marcar que chegaram.
+ */
 export function Cozinha() {
   const atual = useSessao("membro");
   const membro = atual?.profile.member;
@@ -104,7 +111,62 @@ export function Cozinha() {
     }
   }
 
-  const colunas = ACTIVE_STATUSES.map((s) => ({ status: s, pedidos: (fila ?? []).filter((o) => o.status === s) }));
+  const colunas = KITCHEN_STATUSES.map((s) => ({ status: s, pedidos: (fila ?? []).filter((o) => o.status === s) }));
+  const naRua = (fila ?? []).filter((o) => o.status === "saiu");
+  const restaurante = atual?.profile.company.name ?? "";
+
+  /** Avançar, voltar um passo, imprimir e cancelar: iguais no cartão da cozinha e na lista de entregas. */
+  const acoes = (o: Order) => {
+    const proximo = nextStatus(o.status, o.deliveryAddress !== null);
+    const anterior = previousStatus(o.status);
+    return (
+      <div className="ticket-acoes">
+        {podeMudar && proximo && (
+          <Botao
+            pequeno
+            variante={proximo === "entregue" || proximo === "saiu" ? "contorno" : "primario"}
+            carregando={mudando === o.id}
+            textoCarregando="Salvando..."
+            onClick={() => avancar(o, proximo)}
+          >
+            {ACAO[proximo]}
+          </Botao>
+        )}
+        {podeMudar && anterior && (
+          <button
+            type="button"
+            className="icone-btn"
+            title="Voltar um passo"
+            aria-label={`Voltar o pedido ${o.number} para ${ORDER_STATUS_LABELS[anterior]}`}
+            disabled={mudando === o.id}
+            onClick={() => avancar(o, anterior)}
+          >
+            <Icone nome="voltar" tamanho={18} />
+          </button>
+        )}
+        <button
+          type="button"
+          className="icone-btn"
+          title="Imprimir"
+          aria-label={`Imprimir o pedido ${o.number}`}
+          onClick={() => setImprimindo(o)}
+        >
+          <Icone nome="impressora" tamanho={18} />
+        </button>
+        {podeCancelar && (
+          <button
+            type="button"
+            className="icone-btn"
+            title="Cancelar pedido"
+            aria-label={`Cancelar o pedido ${o.number}`}
+            onClick={() => setCancelando(o)}
+          >
+            <Icone nome="fechar" tamanho={18} />
+          </button>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div>
@@ -114,6 +176,11 @@ export function Cozinha() {
           <p className="suave">Atualiza sozinha a cada {INTERVALO_MS / 1000} segundos.</p>
         </div>
         <div className="direita">
+          {naRua.length > 0 && (
+            <a className={classeBotao("claro")} href="#na-rua">
+              <Icone nome="entrega" /> {naRua.length} na rua
+            </a>
+          )}
           <Botao variante={som ? "claro" : "primario"} icone={som ? "som" : "mudo"} onClick={alternarSom} aria-pressed={som}>
             {som ? "Som ligado" : "Ativar som"}
           </Botao>
@@ -142,21 +209,31 @@ export function Cozinha() {
                 <ul className="coluna-lista">
                   {c.pedidos.map((o) => {
                     const min = minutosDesde(o.createdAt, agora);
-                    const proximo = NEXT_STATUS[o.status];
                     return (
                       <li key={o.id}>
                         <Comanda como="article" className="ticket" aria-label={`Pedido ${o.number}`}>
                           <div className="ticket-cab">
                             <span className="numeral">{o.number}</span>
                             <span className="suave">
-                              {o.tabLabel ? <strong className="ticket-mesa">{o.tabLabel}</strong> : ORDER_ORIGIN_LABELS[o.origin]}
+                              {o.tabLabel || o.deliveryAddress ? (
+                                <strong className="ticket-mesa">
+                                  {o.deliveryAddress && <Icone nome="entrega" tamanho={18} />} {destinoDo(o)}
+                                </strong>
+                              ) : (
+                                destinoDo(o)
+                              )}
                               <br />
                               <span className={`ticket-espera ${min >= ATRASO_MIN ? "ticket-atrasado" : ""}`}>
                                 {min < 1 ? "agora" : `há ${min} min`}
                               </span>
                             </span>
                           </div>
-                          {o.customerName && <span className="ticket-cliente">{o.customerName}</span>}
+                          {o.customerName && (
+                            <span className="ticket-cliente">
+                              {o.customerName}
+                              {o.deliveryAddress && <span className="suave">, {o.deliveryAddress.district}</span>}
+                            </span>
+                          )}
                           <ul className="ticket-itens">
                             {o.items.map((i) => (
                               <li key={i.id} className={i.cancelled ? "ticket-item-cancelado" : undefined}>
@@ -182,51 +259,9 @@ export function Cozinha() {
                             ))}
                           </ul>
                           {o.notes && <p className="ticket-obs">{o.notes}</p>}
-                          <div className="ticket-acoes">
-                            {podeMudar && proximo && (
-                              <Botao
-                                pequeno
-                                variante={o.status === "pronto" ? "contorno" : "primario"}
-                                carregando={mudando === o.id}
-                                textoCarregando="Salvando..."
-                                onClick={() => avancar(o, proximo)}
-                              >
-                                {ACAO[o.status]}
-                              </Botao>
-                            )}
-                            {podeMudar && o.status !== "novo" && (
-                              <button
-                                type="button"
-                                className="icone-btn"
-                                title="Voltar um passo"
-                                aria-label={`Voltar o pedido ${o.number} para ${ORDER_STATUS_LABELS[o.status === "pronto" ? "preparo" : "novo"]}`}
-                                disabled={mudando === o.id}
-                                onClick={() => avancar(o, o.status === "pronto" ? "preparo" : "novo")}
-                              >
-                                <Icone nome="voltar" tamanho={18} />
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              className="icone-btn"
-                              title="Imprimir"
-                              aria-label={`Imprimir o pedido ${o.number}`}
-                              onClick={() => setImprimindo(o)}
-                            >
-                              <Icone nome="impressora" tamanho={18} />
-                            </button>
-                            {podeCancelar && (
-                              <button
-                                type="button"
-                                className="icone-btn"
-                                title="Cancelar pedido"
-                                aria-label={`Cancelar o pedido ${o.number}`}
-                                onClick={() => setCancelando(o)}
-                              >
-                                <Icone nome="fechar" tamanho={18} />
-                              </button>
-                            )}
-                          </div>
+                          {/* Pronto é a hora de despachar: aparece o endereço, o contato e quanto receber. */}
+                          {o.status === "pronto" && <DadosEntrega pedido={o} />}
+                          {acoes(o)}
                         </Comanda>
                       </li>
                     );
@@ -238,6 +273,32 @@ export function Cozinha() {
         </div>
       )}
 
+      {naRua.length > 0 && (
+        <section id="na-rua" className="na-rua" aria-labelledby="na-rua-titulo">
+          <h2 id="na-rua-titulo">
+            Saíram para entrega <span className="num">{naRua.length}</span>
+          </h2>
+          <ul>
+            {naRua.map((o) => {
+              const min = minutosDesde(o.statusChangedAt, agora);
+              return (
+                <li key={o.id}>
+                  <span className="na-rua-numero">
+                    <span className="numeral">{o.number}</span>
+                    <span className="suave">{min < 1 ? "saiu agora" : `saiu há ${min} min`}</span>
+                  </span>
+                  <DadosEntrega
+                    pedido={o}
+                    mensagem={`Olá, ${o.customerName}! O seu pedido ${o.number} do ${restaurante} saiu para entrega.`}
+                  />
+                  {acoes(o)}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
       {cancelando && (
         <CancelarPedido
           pedido={cancelando}
@@ -245,11 +306,11 @@ export function Cozinha() {
           aoCancelar={(p) => {
             setCancelando(null);
             setFila((f) => (f ?? []).filter((x) => x.id !== p.id));
-            setAviso(`Pedido ${p.number} cancelado. O estoque foi devolvido.`);
+            setAviso(mensagemCancelado(cancelando));
           }}
         />
       )}
-      {imprimindo && <TicketImpresso pedido={imprimindo} restaurante={atual?.profile.company.name ?? ""} />}
+      {imprimindo && <TicketImpresso pedido={imprimindo} restaurante={restaurante} />}
     </div>
   );
 }

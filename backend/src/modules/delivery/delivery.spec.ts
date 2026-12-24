@@ -35,7 +35,7 @@ describe("Entrega: taxas por bairro", () => {
   const cadastrar = (districts: string[], extra: Record<string, unknown> = {}, t = dono) =>
     como(t).post("/api/delivery/areas").send({ state: "SP", city: "São Paulo", districts, feeCents: 800, ...extra });
   const clienteVeEntrega = async () =>
-    storefrontSchema.parse((await http().get(`/api/storefront/${codigo}`).expect(200)).body).deliveryAvailable;
+    storefrontSchema.parse((await http().get(`/api/storefront/${codigo}`).expect(200)).body).deliveryAreas.length > 0;
 
   beforeAll(async () => {
     banco = await criarBancoDeTeste();
