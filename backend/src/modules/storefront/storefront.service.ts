@@ -10,8 +10,8 @@ import { PlanLimitsService } from "../plan-limits/plan-limits.service.js";
 
 type PedidoVitrine = z.output<typeof storefrontOrderInputSchema>;
 
-/** Quantos produtos aparecem em "Mais pedidos". */
-const MAIS_PEDIDOS = 6;
+/** Tamanho do ranking de mais pedidos. A tela separa por categoria, então vai bem além do que ela mostra. */
+const MAIS_PEDIDOS = 200;
 
 const indisponivel = () =>
   new NotFoundException({ statusCode: 404, message: "Este cardápio não existe ou está fora do ar no momento." });

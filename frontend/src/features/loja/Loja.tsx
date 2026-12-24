@@ -98,50 +98,46 @@ function ListaProdutos({ produtos, qtdDe, aoAbrir, aoSomar }: AcoesProduto & { p
   );
 }
 
-/** Categorias presas no topo; a da parte que está na tela fica marcada. */
-function Categorias({ cats }: { cats: Storefront["menu"]["categories"] }) {
-  const [ativa, setAtiva] = useState(cats[0]?.id);
-  const nav = useRef<HTMLElement>(null);
+/** Abas presas no topo: "Todos" (null) e uma por categoria. */
+function Abas({
+  cats,
+  aba,
+  aoTrocar,
+}: {
+  cats: Storefront["menu"]["categories"];
+  aba: string | null;
+  aoTrocar: (id: string | null) => void;
+}) {
+  const inicio = useRef<HTMLDivElement>(null);
+  const faixa = useRef<HTMLDivElement>(null);
 
+  // Rola só a faixa, para a aba escolhida ficar inteira na tela.
   useEffect(() => {
-    let quadro = 0;
-    const conferir = () => {
-      quadro = 0;
-      const limite = (nav.current?.getBoundingClientRect().bottom ?? 0) + 32;
-      const noFim = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2 && window.scrollY > 0;
-      const passou = cats.filter((c) => (document.getElementById(`cat-${c.id}`)?.getBoundingClientRect().top ?? Infinity) <= limite);
-      setAtiva((noFim ? cats.at(-1) : (passou.at(-1) ?? cats[0]))?.id);
-    };
-    const agendar = () => {
-      quadro ||= requestAnimationFrame(conferir);
-    };
-    conferir();
-    window.addEventListener("scroll", agendar, { passive: true });
-    window.addEventListener("resize", agendar);
-    return () => {
-      cancelAnimationFrame(quadro);
-      window.removeEventListener("scroll", agendar);
-      window.removeEventListener("resize", agendar);
-    };
-  }, [cats]);
+    const f = faixa.current;
+    const item = f?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (f && item) f.scrollTo({ left: item.offsetLeft - (f.clientWidth - item.offsetWidth) / 2, behavior: "smooth" });
+  }, [aba]);
 
-  // Rola só a faixa, nunca a página: scrollIntoView brigaria com a rolagem do cliente.
-  useEffect(() => {
-    const faixa = nav.current?.firstElementChild;
-    const item = faixa?.querySelector<HTMLElement>('[aria-current="true"]');
-    if (faixa && item) faixa.scrollTo({ left: item.offsetLeft - (faixa.clientWidth - item.offsetWidth) / 2, behavior: "smooth" });
-  }, [ativa]);
+  function trocar(id: string | null) {
+    aoTrocar(id);
+    // Quem já rolou a lista recomeça do topo da aba nova, com as abas ainda presas.
+    const topo = inicio.current?.getBoundingClientRect().top ?? 0;
+    if (topo < 0) window.scrollTo({ top: window.scrollY + topo, behavior: "instant" });
+  }
 
   return (
-    <nav ref={nav} className="vit-cats" aria-label="Categorias">
-      <div className="vit-faixa">
-        {cats.map((c) => (
-          <a key={c.id} href={`#cat-${c.id}`} aria-current={c.id === ativa ? "true" : undefined}>
-            {c.name}
-          </a>
-        ))}
+    <>
+      <div ref={inicio} className="vit-cats-inicio" />
+      <div className="vit-cats" role="group" aria-label="Categorias">
+        <div ref={faixa} className="vit-faixa">
+          {[{ id: null, name: "Todos" }, ...cats].map((c) => (
+            <button key={c.id ?? "todos"} type="button" aria-pressed={c.id === aba} onClick={() => trocar(c.id)}>
+              {c.name}
+            </button>
+          ))}
+        </div>
       </div>
-    </nav>
+    </>
   );
 }
 
@@ -156,6 +152,7 @@ export function Loja() {
   const [carrinhoAberto, setCarrinhoAberto] = useState(false);
   const [ultimo, setUltimo] = useState<string | null>(null);
   const [busca, setBusca] = useState("");
+  const [aba, setAba] = useState<string | null>(null);
   const chave = useRef(0);
 
   useEffect(() => {
@@ -208,7 +205,7 @@ export function Loja() {
   const cats = loja.menu.categories;
   const procurando = busca.trim() !== "";
   const achados = buscar(loja.menu, busca);
-  const maisPedidos = destaques(loja);
+  const maisPedidos = destaques(loja, aba);
   const acoes: AcoesProduto = {
     qtdDe: (id) => linhas.reduce((s, l) => s + (l.produto.id === id ? l.quantidade : 0), 0),
     aoAbrir: setEscolhendo,
@@ -279,38 +276,46 @@ export function Loja() {
         </section>
       ) : (
         <>
-          {maisPedidos.length > 0 && (
-            <section className="vit-destaques" aria-labelledby="t-mais">
-              <h2 id="t-mais" className="vit-largura">
-                Mais pedidos
-              </h2>
-              <ul>
-                {maisPedidos.map((p) => (
-                  <li key={p.id}>
-                    <button type="button" onClick={() => setEscolhendo(p)}>
-                      {p.imageUrl ? (
-                        <img src={p.imageUrl} alt="" />
-                      ) : (
-                        <span className="vit-sem-foto" aria-hidden="true">
-                          {iniciais(p.name)}
-                        </span>
-                      )}
-                      <strong className="vit-nome">{p.name}</strong>
-                      <Preco p={p} />
-                    </button>
-                    <BotaoMais p={p} qtd={acoes.qtdDe(p.id)} aoClicar={() => acoes.aoSomar(p)} />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-          {cats.length > 1 && <Categorias cats={cats} />}
-          {cats.map((c) => (
-            <section key={c.id} id={`cat-${c.id}`} className="vit-largura vit-cat" aria-labelledby={`t-${c.id}`}>
-              <h2 id={`t-${c.id}`}>{c.name}</h2>
-              <ListaProdutos produtos={c.products} {...acoes} />
-            </section>
-          ))}
+          {cats.length > 1 && <Abas cats={cats} aba={aba} aoTrocar={setAba} />}
+          <div className="vit-conteudo">
+            {maisPedidos.length > 0 && (
+              <section className="vit-destaques" aria-labelledby="t-mais">
+                <h2 id="t-mais" className="vit-largura">
+                  Mais pedidos
+                </h2>
+                {/* key: trocar de aba recomeça a faixa do início */}
+                <ul key={aba}>
+                  {maisPedidos.map((p) => (
+                    <li key={p.id}>
+                      <button type="button" onClick={() => setEscolhendo(p)}>
+                        {p.imageUrl ? (
+                          <img src={p.imageUrl} alt="" />
+                        ) : (
+                          <span className="vit-sem-foto" aria-hidden="true">
+                            {iniciais(p.name)}
+                          </span>
+                        )}
+                        <strong className="vit-nome">{p.name}</strong>
+                        <Preco p={p} />
+                      </button>
+                      <BotaoMais p={p} qtd={acoes.qtdDe(p.id)} aoClicar={() => acoes.aoSomar(p)} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {cats
+              .filter((c) => aba === null || c.id === aba)
+              .map((c) => (
+                <section key={c.id} className="vit-largura vit-cat" aria-labelledby={`t-${c.id}`}>
+                  {/* Numa aba sem destaques, o nome já está na própria aba. */}
+                  <h2 id={`t-${c.id}`} className={aba === null || maisPedidos.length > 0 ? undefined : "so-leitor"}>
+                    {c.name}
+                  </h2>
+                  <ListaProdutos produtos={c.products} {...acoes} />
+                </section>
+              ))}
+          </div>
         </>
       )}
 

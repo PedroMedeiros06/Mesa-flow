@@ -207,11 +207,13 @@
   right: 6px;
 }
 
+.vit-cats-inicio {
+  margin-top: 20px;
+}
 .vit-cats {
   position: sticky;
   top: 0;
   z-index: 3;
-  margin-top: 20px;
   background: var(--fundo);
   border-block: 2px solid var(--linha);
 }
@@ -225,7 +227,7 @@
   overflow-x: auto;
   scrollbar-width: none;
 }
-.vit-faixa a {
+.vit-faixa button {
   flex: none;
   min-height: 40px;
   padding: 0 16px;
@@ -233,22 +235,29 @@
   align-items: center;
   border: 2px solid var(--linha);
   border-radius: 999px;
+  background: none;
   color: var(--tinta);
   font-weight: 700;
-  text-decoration: none;
+  cursor: pointer;
 }
-.vit-faixa a:hover {
+.vit-faixa button:hover {
   border-color: var(--tinta);
 }
-.vit-faixa a[aria-current] {
+.vit-faixa button[aria-pressed="true"] {
   background: var(--feito);
   border-color: var(--feito);
   color: var(--sobre-feito);
 }
 
+/* Altura mínima de uma tela: numa categoria curta, as abas não saem do lugar. */
+.vit-conteudo {
+  min-height: calc(100dvh - 64px);
+}
 .vit-cat {
   padding-top: 24px;
-  scroll-margin-top: 58px;
+}
+.vit-cat:has(> .so-leitor) {
+  padding-top: 8px;
 }
 .vit-lista {
   list-style: none;
@@ -364,12 +373,6 @@
     width: 156px;
   }
 }
-@media (prefers-reduced-motion: no-preference) {
-  html:has(.vitrine) {
-    scroll-behavior: smooth;
-  }
-}
-
 .loja-rodape {
   margin-top: 24px;
   font-size: var(--t-sm);

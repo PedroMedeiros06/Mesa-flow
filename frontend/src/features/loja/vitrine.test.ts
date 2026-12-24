@@ -28,9 +28,15 @@ describe("vitrine", () => {
     expect(buscar(menu, "   ")).toEqual([]);
   });
 
-  it("destaques: na ordem das vendas, sem esgotado nem produto fora do cardápio", () => {
-    expect(nomes(destaques({ menu, featured: ["6", "5", "1", "x", "2"] }))).toEqual(["Chope", "Fritas", "Pão de alho"]);
-    expect(destaques({ menu, featured: ["6", "1"] })).toEqual([]);
-    expect(destaques({ menu: { categories: [menu.categories[0]!] }, featured: ["1", "2", "1"] })).toEqual([]);
+  it("destaques: na ordem das vendas, sem esgotado nem produto fora do cardápio, até metade da lista", () => {
+    expect(nomes(destaques({ menu, featured: ["6", "5", "1", "x", "2", "3"] }))).toEqual(["Chope", "Fritas", "Pão de alho"]);
+    expect(destaques({ menu, featured: ["6"] })).toEqual([]);
+    expect(destaques({ menu: { categories: [menu.categories[1]!] }, featured: ["3", "4", "6"] })).toEqual([]);
+  });
+
+  it("destaques de uma categoria: só os produtos dela", () => {
+    const featured = ["1", "6", "5", "3", "4"];
+    expect(nomes(destaques({ menu, featured }, "c2"))).toEqual(["Chope", "Chá"]);
+    expect(destaques({ menu, featured }, "c1")).toEqual([]);
   });
 });

@@ -1,8 +1,9 @@
 import type { SellableMenu, SellableProduct, Storefront } from "@mesaflow/shared";
 
-/** Com poucos produtos, "Mais pedidos" só repetiria a lista logo abaixo. */
+/** Quantos "Mais pedidos" aparecem, no máximo. */
+const MAXIMO_DESTAQUES = 6;
+/** Com poucos produtos no cardápio, "Mais pedidos" só repetiria a lista logo abaixo. */
 const MINIMO_PRODUTOS = 6;
-const MINIMO_DESTAQUES = 3;
 
 const semAcento = (t: string) =>
   t
@@ -32,10 +33,14 @@ export function buscar(menu: SellableMenu, texto: string): SellableProduct[] {
   );
 }
 
-/** Mais pedidos que dá para comprar agora, na ordem que o servidor mandou. */
-export function destaques({ menu, featured }: Pick<Storefront, "menu" | "featured">): SellableProduct[] {
-  const produtos = menu.categories.flatMap((c) => c.products);
-  if (produtos.length < MINIMO_PRODUTOS) return [];
+/**
+ * Mais pedidos que dá para comprar agora, na ordem das vendas: do cardápio todo ou de uma categoria.
+ * Nunca passa da metade dos produtos, para destacar alguns em vez de repetir a lista.
+ */
+export function destaques({ menu, featured }: Pick<Storefront, "menu" | "featured">, categoria: string | null = null): SellableProduct[] {
+  const produtos = menu.categories.filter((c) => categoria === null || c.id === categoria).flatMap((c) => c.products);
+  if (categoria === null && produtos.length < MINIMO_PRODUTOS) return [];
   const lista = featured.flatMap((id) => produtos.find((p) => p.id === id && !p.soldOut) ?? []);
-  return lista.length >= MINIMO_DESTAQUES ? lista : [];
+  // Um só não é ranking.
+  return lista.length < 2 ? [] : lista.slice(0, Math.min(MAXIMO_DESTAQUES, Math.ceil(produtos.length / 2)));
 }
