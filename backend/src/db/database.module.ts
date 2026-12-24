@@ -22,7 +22,9 @@ const SQL_CLIENT = Symbol("SQL_CLIENT");
         const url = process.env.DATABASE_URL;
         if (!url) return null;
         // prepare: false mantém compatibilidade com o pooler do Supabase.
-        return postgres(url, { max: 10, prepare: false, onnotice: () => {} });
+        // O pooler do Supabase grátis aceita 15 conexões somando todos os processos (site, localhost,
+        // scripts). Por isso poucas por processo, e as paradas são devolvidas em 20 segundos.
+        return postgres(url, { max: 5, idle_timeout: 20, connect_timeout: 15, prepare: false, onnotice: () => {} });
       },
     },
     {
