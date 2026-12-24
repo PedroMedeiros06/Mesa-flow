@@ -33,6 +33,9 @@ describe("menu do painel", () => {
     expect(ids).not.toContain("mesas");
     expect(ids).not.toContain("estoque");
     expect(ids).toContain("balcao");
+    expect(ids).toContain("entrega");
+    // A entrega vem do cardápio online: sem ele no plano, não há tela de entrega.
+    expect(menuVisivel(perfil("owner", [], { tabs: true, stock: true, storefront: false })).map((i) => i.id)).not.toContain("entrega");
   });
 
   it("no celular os 4 primeiros viram abas e o resto vai para Mais", () => {

@@ -31,7 +31,7 @@ const FUSO = "America/Sao_Paulo";
 const APAGAR = [
   s.waiterCalls, s.tabEvents, s.tabPayments, s.orderItems, s.orders, s.tabs, s.orderCounters, s.tableCodes,
   s.stockMovements, s.productIngredients, s.productImages, s.productAddons, s.products, s.categories, s.ingredients,
-  s.invoices, s.subscriptionAddons, s.subscriptions,
+  s.deliveryAreas, s.invoices, s.subscriptionAddons, s.subscriptions,
 ];
 
 export const apelido = (nome) =>
@@ -141,7 +141,7 @@ export async function montar(db, storage, log = console.log) {
         name: "Bistrô Laranjeira", legalName: null, document: null, whatsapp: null, serviceFeeBps: 1000,
         addressCep: "05422010", addressStreet: "Rua dos Pinheiros", addressNumber: "870", addressComplement: null,
         addressDistrict: "Pinheiros", addressCity: "São Paulo", addressState: "SP",
-        status: "active", blockedReason: null, trialEndsAt: null, trialPlanId: null,
+        status: "active", blockedReason: null, trialEndsAt: null, trialPlanId: null, deliveryEnabled: true,
       })
       .where(eq(s.companies.id, R));
     await tx.update(s.members).set({ name: "Marina Costa" }).where(eq(s.members.id, dono.id));

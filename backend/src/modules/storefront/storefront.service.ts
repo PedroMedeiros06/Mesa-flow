@@ -5,6 +5,7 @@ import type { z } from "zod";
 import { DB, type Database } from "../../db/database.module.js";
 import { companies } from "../../db/schema.js";
 import type { Falta } from "../stock/stock.service.js";
+import { DeliveryService } from "../delivery/delivery.service.js";
 import { OrdersService } from "../orders/orders.service.js";
 import { PlanLimitsService } from "../plan-limits/plan-limits.service.js";
 
@@ -30,6 +31,7 @@ export class StorefrontService {
     @Inject(DB) private readonly db: Database | null,
     private readonly orders: OrdersService,
     private readonly limites: PlanLimitsService,
+    private readonly entrega: DeliveryService,
   ) {}
 
   private get conn(): Database {
@@ -50,9 +52,10 @@ export class StorefrontService {
 
   async show(code: string): Promise<Storefront> {
     const { id, ...company } = await this.loja(code);
-    const [menu, featured, [endereco]] = await Promise.all([
+    const [menu, featured, deliveryAvailable, [endereco]] = await Promise.all([
       this.orders.menu(id),
       this.orders.maisPedidos(id, MAIS_PEDIDOS),
+      this.entrega.available(id),
       this.conn
         .select({
           addressStreet: companies.addressStreet,
@@ -64,7 +67,7 @@ export class StorefrontService {
         .from(companies)
         .where(eq(companies.id, id)),
     ]);
-    return { company: { ...company, address: endereco ? enderecoEmLinha(endereco) : null }, menu, featured };
+    return { company: { ...company, address: endereco ? enderecoEmLinha(endereco) : null }, menu, featured, deliveryAvailable };
   }
 
   async order(code: string, data: PedidoVitrine): Promise<{ order: PublicOrder; created: boolean }> {

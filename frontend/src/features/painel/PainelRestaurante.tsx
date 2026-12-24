@@ -6,6 +6,7 @@ import { ApiErro } from "@/lib/http";
 import { sessao } from "@/lib/sessao";
 import { useSessao } from "@/lib/useSessao";
 import { Aviso, Botao, Comanda, CorteComanda } from "@/ui/componentes";
+import { AvisoEntrega } from "../entrega/AvisoEntrega";
 import { ResumoDia } from "../inicio/ResumoDia";
 import { AlertaChamados } from "../mesas/AlertaChamados";
 import { AvisoMensalidade } from "./AvisoMensalidade";
@@ -114,6 +115,7 @@ export function InicioRestaurante() {
           </p>
         </div>
       </div>
+      <AvisoEntrega />
       {can(member.role, member.permissions, "reports.view") && <ResumoDia />}
       <div className="vazio">
         <Comanda>

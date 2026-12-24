@@ -131,6 +131,21 @@
   background: none;
   cursor: pointer;
 }
+/* sem entrega: o cliente sabe antes de montar o pedido */
+.vit-retirada {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 2px solid var(--ambar);
+  border-radius: var(--raio-md);
+  background: var(--papel);
+  font-weight: 700;
+}
+.vit-retirada svg {
+  flex: none;
+}
 .vit-ultimo {
   display: flex;
   align-items: center;

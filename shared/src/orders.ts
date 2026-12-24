@@ -235,6 +235,8 @@ export const storefrontSchema = z.object({
     address: z.string().nullable().default(null),
   }),
   menu: sellableMenuSchema,
+  /** false = só retirada no local (entrega desligada ou sem taxa cadastrada). */
+  deliveryAvailable: z.boolean().default(false),
   /** Ids dos produtos mais pedidos, do mais vendido para o menos. */
   featured: z.array(z.uuid()).default([]),
 });

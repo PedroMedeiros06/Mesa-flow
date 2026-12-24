@@ -82,6 +82,7 @@ MesaFlow/
 | `/app/pedidos` | computador | histórico e busca de pedidos |
 | `/app/cardapio` | computador | produtos, categorias, adicionais, fotos, descontos |
 | `/app/estoque` | computador | ingredientes, ficha técnica, ajustes |
+| `/app/entrega` | computador | liga a entrega e define a taxa de cada bairro, por cidade (vários de uma vez com a mesma taxa). Sem nenhuma taxa, o restaurante é só retirada |
 | `/app/equipe` | computador | funcionários e permissões |
 | `/app/ajustes` | computador | dados do restaurante, taxa de serviço, vitrine, histórico de alterações |
 
@@ -107,6 +108,7 @@ MesaFlow/
 | `orders` | pedidos de balcão e da vitrine, status, cancelamento |
 | `tabs` | mesas, comandas, pagamentos parciais, divisão da conta |
 | `storefront` | rotas públicas da vitrine |
+| `delivery` | bairros atendidos e taxa de cada um (migração 0012). `DeliveryService.available` é a única regra de "tem entrega": ligada em `companies.delivery_enabled` e com pelo menos um bairro |
 | `table-qr` | QR fixo de cada mesa, página pública da mesa e chamado do garçom |
 | `dashboard` | números agregados no banco |
 | `admin` | rotas da equipe MesaFlow: restaurantes (feito). Substitui o script `seed:restaurante` |
@@ -136,9 +138,10 @@ Regras transversais:
 | 9.2 | **Equipe e senha**: cadastrar funcionário (nome, CPF, e-mail, permissões), editar permissões, bloquear e desbloquear, e gerar o link de senha que o responsável manda pelo WhatsApp. Ninguém mexe no dono nem no próprio acesso, e só se dá ou tira permissão que a própria pessoa tem. O link sai do Supabase Auth sem enviar e-mail (`generate_link`) | dono cadastra o garçom e o garçom entra sem ajuda técnica |
 | 10 | **Dashboard** (tela Início, permissão `reports.view`): vendido no dia, ticket médio, mesas abertas agora, fila da cozinha, vendas por origem, mais vendidos e últimos 7 dias. **(proposta)** Conta como venda o pedido de balcão ou da vitrine não cancelado (pelo dia do pedido) e a comanda fechada no dia (pelo total congelado, com taxa); rodada de mesa não soma sozinha, para a mesa não contar duas vezes. "Hoje" é no fuso de São Paulo | números batem com o cenário de teste (balcão com desconto, cancelado, vitrine, mesa fechada com item cancelado e mesa aberta) |
 | 11 | **Admin + cobrança manual**. Parte de restaurantes pronta (cadastro, bloqueio, link do dono). Cobrança manual pronta (migração 0007): plano por restaurante (nome e preço livres, vencimento dia 1 a 28), "gerar faturas do mês" (repetir não duplica; inclui restaurantes bloqueados, o admin cancela se não fizer sentido), marcar paga com forma de pagamento, cancelar e desfazer (fatura nunca é apagada), atraso = pendente com vencimento antes de hoje em São Paulo. O restaurante (só quem tem `company.manage`) vê uma faixa de mensalidade atrasada. **Nada bloqueia sozinho**: o bloqueio continua manual. Exceção: o **teste grátis** (migração 0011). No cadastro o admin marca "teste grátis de 7 dias" com o plano do teste (padrão Completo); durante o teste valem os limites desse plano; no fim, sem plano definido na Cobrança, o restaurante fica fora do ar (login, painel, cardápio online e QR), sem apagar nada. Definir o plano encerra o teste; o admin pode estender o teste na lista | cadastro do restaurante até o primeiro pedido sem ajuda técnica |
+| 12 | **Entrega**, em partes. **12.1 (base, pronta):** o dono cadastra a taxa por bairro e cidade; sem taxa, ou com a entrega desligada, o cardápio online avisa que é só retirada no local, e o Início do painel lembra de cadastrar (dá para dispensar). Cidade e bairro são comparados sem acento nem maiúscula (`placeKey`), que é como o endereço do cliente será conferido. **12.2 (a fazer):** o cliente escolhe entrega ou retirada, informa o endereço e vê a taxa no total; o pedido guarda endereço e taxa; "saiu para entrega" | cliente de um bairro atendido pede com a taxa certa, e o de fora é avisado antes de montar o pedido |
 
 Cada etapa vira um ou mais commits e é mostrada antes de começar a próxima.
 
 ## 6. O que fica fora por enquanto
 
-Delivery com endereço e taxa, Asaas automatizado, divisão da conta por item, app instalável (PWA), várias unidades por restaurante.
+Integração com iFood, controle de entregadores, Asaas automatizado, divisão da conta por item, app instalável (PWA), várias unidades por restaurante.

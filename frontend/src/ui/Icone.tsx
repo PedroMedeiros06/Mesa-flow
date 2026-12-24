@@ -30,6 +30,7 @@ const caminhos = {
   sair: "M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10",
   grade: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
   cadeado: "M6 11h12v10H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11",
+  entrega: "M5 17H3V6h11v11H9M14 10h4l3 3.5V17h-2M15 17h-1M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
   loja: "M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9h16M9 20v-6h6v6",
   cobranca: "M3 6h18v12H3zM3 10h18M7 15h4",
   fechar: "M6 6l12 12M18 6L6 18",

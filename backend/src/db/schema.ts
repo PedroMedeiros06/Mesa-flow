@@ -100,6 +100,8 @@ export const companies = app
       // plano na Cobrança, as duas colunas voltam a null. Passado o prazo sem plano, o acesso para.
       trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
       trialPlanId: uuid("trial_plan_id").references((): AnyPgColumn => plans.id, { onDelete: "set null" }),
+      // O dono quer trabalhar com entrega. Só vale com pelo menos um bairro em delivery_areas.
+      deliveryEnabled: boolean("delivery_enabled").notNull().default(true),
       ...timestamps,
     },
     (t) => [
@@ -590,6 +592,35 @@ export const waiterCalls = app
       }).onDelete("cascade"),
       index("waiter_calls_tab_created").on(t.tabId, t.createdAt),
       index("waiter_calls_pending").on(t.companyId).where(sql`${t.answeredAt} is null`),
+    ],
+  )
+  .enableRLS();
+
+// ---------- entrega ----------
+
+// Bairros que o restaurante atende e a taxa de cada um. As colunas _key guardam o nome sem acento e em
+// minúsculas (placeKey do shared): é por elas que se evita repetir e que o endereço do cliente é comparado.
+export const deliveryAreas = app
+  .table(
+    "delivery_areas",
+    {
+      id: uuid("id").primaryKey().defaultRandom(),
+      companyId: uuid("company_id")
+        .notNull()
+        .references(() => companies.id, { onDelete: "cascade" }),
+      state: text("state").notNull(),
+      city: text("city").notNull(),
+      cityKey: text("city_key").notNull(),
+      district: text("district").notNull(),
+      districtKey: text("district_key").notNull(),
+      // 0 = entrega grátis.
+      feeCents: integer("fee_cents").notNull(),
+      ...timestamps,
+    },
+    (t) => [
+      unique("delivery_areas_place").on(t.companyId, t.state, t.cityKey, t.districtKey),
+      check("delivery_areas_fee", sql`${t.feeCents} between 0 and 20000`),
+      check("delivery_areas_state", sql`${t.state} ~ '^[A-Z]{2}$'`),
     ],
   )
   .enableRLS();

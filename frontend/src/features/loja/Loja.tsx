@@ -273,7 +273,7 @@ export function Loja() {
           </span>
           <div className="vit-nome-loja">
             <h1>{loja.company.name}</h1>
-            <p>Retire e pague no balcão</p>
+            <p>{loja.deliveryAvailable ? "Retire e pague no balcão" : "Pagamento na retirada"}</p>
           </div>
           {loja.company.whatsapp && (
             <a className="vit-zap" href={linkWhatsapp(loja.company.whatsapp)} target="_blank" rel="noreferrer" aria-label="Falar no WhatsApp">
@@ -299,6 +299,15 @@ export function Loja() {
               <Icone nome="fechar" tamanho={18} />
             </button>
           )}
+        </div>
+      )}
+
+      {!loja.deliveryAvailable && (
+        <div className="vit-largura">
+          <p className="vit-retirada">
+            <Icone nome="loja" tamanho={20} />
+            Este restaurante trabalha apenas com retirada no local.
+          </p>
         </div>
       )}
 

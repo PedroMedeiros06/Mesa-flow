@@ -1,0 +1,129 @@
+/* Tela /app/entrega */
+.entrega {
+  display: grid;
+  gap: 28px;
+  max-width: 460px;
+}
+.entrega-lado {
+  display: grid;
+  gap: 20px;
+  align-content: start;
+}
+.entrega h2 {
+  font-size: var(--t-xl);
+  font-stretch: 85%;
+  font-weight: 800;
+}
+.entrega-situacao {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.entrega-situacao svg {
+  flex: none;
+}
+.entrega-situacao > div {
+  display: grid;
+  gap: 4px;
+}
+.entrega-form {
+  display: grid;
+  gap: 16px;
+}
+.entrega-cidade {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 92px;
+  gap: 12px;
+  align-items: start;
+}
+.entrega-escolha {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* bairros com taxa, por cidade */
+.entrega-cidades {
+  display: grid;
+  gap: 32px;
+  align-content: start;
+}
+.entrega-cidades h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--tinta);
+}
+.entrega-cidades h2 .suave {
+  font-family: var(--fonte-texto);
+  font-size: var(--t-sm);
+  font-stretch: 100%;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.entrega-cidades ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.entrega-cidades li {
+  border-bottom: 2px dashed var(--linha);
+}
+.entrega-cidades li button {
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 4px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.entrega-cidades li button:hover {
+  background: var(--papel-2);
+}
+.entrega-cidades li svg {
+  flex: none;
+  color: var(--tinta-2);
+}
+.entrega-nome {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+@media (min-width: 1000px) {
+  .entrega-com-lista {
+    max-width: 1040px;
+    grid-template-columns: minmax(0, 400px) minmax(0, 1fr);
+    gap: 40px;
+  }
+}
+
+/* aviso no Início enquanto falta cadastrar as taxas */
+.aviso-entrega {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  max-width: 760px;
+  margin: 0 0 24px;
+  padding: 16px;
+  border: 2px solid var(--ambar);
+  border-radius: var(--raio-md);
+  background: var(--papel);
+}
+.aviso-entrega svg {
+  flex: none;
+}
+.aviso-entrega-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
