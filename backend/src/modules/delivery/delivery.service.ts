@@ -99,6 +99,9 @@ export class DeliveryService {
         if (!novos.size) return;
         const total = await tx.$count(deliveryAreas, eq(deliveryAreas.companyId, companyId));
         if (total + novos.size > MAX_DELIVERY_AREAS) throw conflito(`O limite é de ${MAX_DELIVERY_AREAS} bairros por restaurante.`);
+        // Primeiro bairro: quem tinha dispensado a entrega mudou de ideia, então ela liga junto. Se já havia
+        // bairros e o dono desligou, continua desligada: ele pode estar só arrumando as taxas.
+        if (total === 0) await tx.update(companies).set({ deliveryEnabled: true }).where(eq(companies.id, companyId));
         // "sao paulo" entra no mesmo grupo de "São Paulo", com o nome que já estava lá.
         const [existente] = await tx.select({ city: deliveryAreas.city }).from(deliveryAreas).where(daCidade).limit(1);
         await tx.insert(deliveryAreas).values(

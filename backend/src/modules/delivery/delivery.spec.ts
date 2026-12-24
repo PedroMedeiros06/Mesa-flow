@@ -90,6 +90,17 @@ describe("Entrega: taxas por bairro", () => {
     expect(await clienteVeEntrega()).toBe(false);
   });
 
+  it("dispensou a entrega e depois cadastrou o primeiro bairro: liga sozinha", async () => {
+    await como(dono).put("/api/delivery").send({ enabled: false }).expect(200);
+    expect((await cadastrar(["Pinheiros"]).expect(201)).body.enabled).toBe(true);
+    expect(await clienteVeEntrega()).toBe(true);
+
+    // Desligou de propósito com bairros cadastrados: acrescentar outro não religa.
+    await como(dono).put("/api/delivery").send({ enabled: false }).expect(200);
+    expect((await cadastrar(["Moema"]).expect(201)).body.enabled).toBe(false);
+    expect(await clienteVeEntrega()).toBe(false);
+  });
+
   it("cadastra vários de uma vez, junta a cidade escrita de outro jeito e avisa os repetidos sem gravar nada", async () => {
     await cadastrar(["Vila Madalena", "Pinheiros", "pinheiros"]).expect(201);
     await cadastrar(["Itaim Bibi"], { city: "sao paulo", feeCents: 0 }).expect(201);
