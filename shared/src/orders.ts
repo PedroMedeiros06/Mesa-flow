@@ -229,6 +229,8 @@ export type StorefrontOrderInput = z.input<typeof storefrontOrderInputSchema>;
 export const storefrontSchema = z.object({
   company: z.object({ code: z.string(), name: z.string(), whatsapp: z.string().nullable() }),
   menu: sellableMenuSchema,
+  /** Ids dos produtos mais pedidos, do mais vendido para o menos. */
+  featured: z.array(z.uuid()).default([]),
 });
 export type Storefront = z.infer<typeof storefrontSchema>;
 

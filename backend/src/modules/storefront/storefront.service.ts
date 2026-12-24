@@ -10,6 +10,9 @@ import { PlanLimitsService } from "../plan-limits/plan-limits.service.js";
 
 type PedidoVitrine = z.output<typeof storefrontOrderInputSchema>;
 
+/** Quantos produtos aparecem em "Mais pedidos". */
+const MAIS_PEDIDOS = 6;
+
 const indisponivel = () =>
   new NotFoundException({ statusCode: 404, message: "Este cardápio não existe ou está fora do ar no momento." });
 
@@ -40,7 +43,8 @@ export class StorefrontService {
 
   async show(code: string): Promise<Storefront> {
     const { id, ...company } = await this.loja(code);
-    return { company, menu: await this.orders.menu(id) };
+    const [menu, featured] = await Promise.all([this.orders.menu(id), this.orders.maisPedidos(id, MAIS_PEDIDOS)]);
+    return { company, menu, featured };
   }
 
   async order(code: string, data: PedidoVitrine): Promise<{ order: PublicOrder; created: boolean }> {

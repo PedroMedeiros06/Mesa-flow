@@ -7,7 +7,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from "@nestjs/common";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import {
   ACTIVE_STATUSES,
   can,
@@ -158,6 +158,28 @@ export class OrdersService {
         }))
         .filter((c) => c.products.length > 0),
     };
+  }
+
+  /** Produtos mais pedidos nos últimos 30 dias, em todos os canais, sem contar o que foi cancelado. */
+  async maisPedidos(companyId: string, limite: number): Promise<string[]> {
+    const linhas = await this.conn
+      .select({ id: products.id })
+      .from(orderItems)
+      .innerJoin(orders, eq(orders.id, orderItems.orderId))
+      .innerJoin(products, eq(products.id, orderItems.productId))
+      .where(
+        and(
+          eq(orders.companyId, companyId),
+          sql`${orders.createdAt} > now() - interval '30 days'`,
+          ne(orders.status, "cancelado"),
+          isNull(orderItems.cancelledAt),
+          eq(products.active, true),
+        ),
+      )
+      .groupBy(products.id, products.name)
+      .orderBy(desc(sql`sum(${orderItems.quantity})`), asc(products.name))
+      .limit(limite);
+    return linhas.map((l) => l.id);
   }
 
   private adicionaisAtivos(conn: Database | Transaction, companyId: string, productIds: string[]) {

@@ -7,9 +7,12 @@ import { Quantidade } from "./Quantidade";
 /** Adicionais, "sem cebola", observação e quantidade antes de pôr o item no pedido. */
 export function EscolherItem({
   produto,
+  comFoto,
   aoFechar,
   aoAdicionar,
 }: {
+  /** Mostra a foto grande (cardápio do cliente). No balcão ela só atrasaria. */
+  comFoto?: boolean;
   produto: SellableProduct;
   aoFechar: () => void;
   aoAdicionar: (linha: NovaLinha) => void;
@@ -42,6 +45,7 @@ export function EscolherItem({
       }
     >
       <div style={{ display: "grid", gap: 18 }}>
+        {comFoto && produto.imageUrl && <img className="escolha-foto" src={produto.imageUrl} alt="" />}
         {produto.description && <p className="suave">{produto.description}</p>}
         {produto.addons.length > 0 && (
           <fieldset className="escolhas">

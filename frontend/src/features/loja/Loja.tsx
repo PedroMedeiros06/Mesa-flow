@@ -14,11 +14,12 @@ import {
 import { ApiErro } from "@/lib/http";
 import { Aviso, Botao, Campo, CampoArea, CorteComanda, Dialogo, Etiqueta, Marca } from "@/ui/componentes";
 import { Icone } from "@/ui/Icone";
-import { adicionaisDa, adicionar, mudarQuantidade, paraPedido, totalLinha, type LinhaCarrinho, type NovaLinha } from "../pedidos/carrinho";
+import { adicionaisDa, adicionar, mudarQuantidade, paraPedido, temEscolhas, totalLinha, type LinhaCarrinho, type NovaLinha } from "../pedidos/carrinho";
 import { EscolherItem } from "../pedidos/EscolherItem";
 import { Quantidade } from "../pedidos/Quantidade";
 import { apiLoja } from "./api";
 import { guardarCarrinho, guardarUltimoPedido, lerCarrinho, lerUltimoPedido } from "./guardado";
+import { buscar, destaques, iniciais } from "./vitrine";
 import "../pedidos/pedidos.css";
 import "./loja.css";
 
@@ -39,11 +40,108 @@ export function linkWhatsapp(numero: string, texto?: string) {
 }
 
 function Preco({ p }: { p: SellableProduct }) {
-  if (p.promoPriceCents === null) return <span className="num">{formatMoney(p.priceCents)}</span>;
+  if (p.promoPriceCents === null) return <strong className="num">{formatMoney(p.priceCents)}</strong>;
   return (
     <span className="num">
-      <s className="suave">{formatMoney(p.priceCents)}</s> <strong className="loja-promo">{formatMoney(p.promoPriceCents)}</strong>
+      <strong>{formatMoney(p.promoPriceCents)}</strong>{" "}
+      <s className="suave">
+        <span className="so-leitor">antes </span>
+        {formatMoney(p.priceCents)}
+      </s>
     </span>
+  );
+}
+
+/** Põe direto na sacola, ou abre as escolhas se o produto tiver. Depois mostra quantos já estão lá. */
+function BotaoMais({ p, qtd, aoClicar }: { p: SellableProduct; qtd: number; aoClicar: () => void }) {
+  return (
+    <button
+      type="button"
+      className={`vit-mais ${qtd ? "vit-mais-tem" : ""}`}
+      onClick={aoClicar}
+      aria-label={`Adicionar ${p.name}${qtd ? `, ${qtd} na sacola` : ""}`}
+    >
+      {qtd ? <span className="num">{qtd}</span> : <Icone nome="mais" tamanho={20} />}
+    </button>
+  );
+}
+
+type AcoesProduto = {
+  qtdDe: (id: string) => number;
+  aoAbrir: (p: SellableProduct) => void;
+  aoSomar: (p: SellableProduct) => void;
+};
+
+function ListaProdutos({ produtos, qtdDe, aoAbrir, aoSomar }: AcoesProduto & { produtos: SellableProduct[] }) {
+  return (
+    <ul className="vit-lista">
+      {produtos.map((p) => (
+        <li key={p.id} className={`${p.imageUrl ? "com-foto" : ""} ${p.soldOut ? "esgotado" : ""}`}>
+          <button type="button" className="vit-prod" disabled={p.soldOut} onClick={() => aoAbrir(p)}>
+            <span className="vit-prod-texto">
+              <strong className="vit-nome">{p.name}</strong>
+              {p.description && <span className="suave vit-desc">{p.description}</span>}
+              {p.soldOut ? (
+                <Etiqueta tom="neutra" icone="relogio">
+                  Esgotado
+                </Etiqueta>
+              ) : (
+                <Preco p={p} />
+              )}
+            </span>
+            {p.imageUrl && <img src={p.imageUrl} alt="" loading="lazy" />}
+          </button>
+          {!p.soldOut && <BotaoMais p={p} qtd={qtdDe(p.id)} aoClicar={() => aoSomar(p)} />}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Categorias presas no topo; a da parte que está na tela fica marcada. */
+function Categorias({ cats }: { cats: Storefront["menu"]["categories"] }) {
+  const [ativa, setAtiva] = useState(cats[0]?.id);
+  const nav = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    let quadro = 0;
+    const conferir = () => {
+      quadro = 0;
+      const limite = (nav.current?.getBoundingClientRect().bottom ?? 0) + 32;
+      const noFim = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2 && window.scrollY > 0;
+      const passou = cats.filter((c) => (document.getElementById(`cat-${c.id}`)?.getBoundingClientRect().top ?? Infinity) <= limite);
+      setAtiva((noFim ? cats.at(-1) : (passou.at(-1) ?? cats[0]))?.id);
+    };
+    const agendar = () => {
+      quadro ||= requestAnimationFrame(conferir);
+    };
+    conferir();
+    window.addEventListener("scroll", agendar, { passive: true });
+    window.addEventListener("resize", agendar);
+    return () => {
+      cancelAnimationFrame(quadro);
+      window.removeEventListener("scroll", agendar);
+      window.removeEventListener("resize", agendar);
+    };
+  }, [cats]);
+
+  // Rola só a faixa, nunca a página: scrollIntoView brigaria com a rolagem do cliente.
+  useEffect(() => {
+    const faixa = nav.current?.firstElementChild;
+    const item = faixa?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (faixa && item) faixa.scrollTo({ left: item.offsetLeft - (faixa.clientWidth - item.offsetWidth) / 2, behavior: "smooth" });
+  }, [ativa]);
+
+  return (
+    <nav ref={nav} className="vit-cats" aria-label="Categorias">
+      <div className="vit-faixa">
+        {cats.map((c) => (
+          <a key={c.id} href={`#cat-${c.id}`} aria-current={c.id === ativa ? "true" : undefined}>
+            {c.name}
+          </a>
+        ))}
+      </div>
+    </nav>
   );
 }
 
@@ -57,6 +155,7 @@ export function Loja() {
   const [linhas, setLinhas] = useState<LinhaCarrinho[]>([]);
   const [carrinhoAberto, setCarrinhoAberto] = useState(false);
   const [ultimo, setUltimo] = useState<string | null>(null);
+  const [busca, setBusca] = useState("");
   const chave = useRef(0);
 
   useEffect(() => {
@@ -107,74 +206,115 @@ export function Loja() {
   const total = linhas.reduce((s, l) => s + totalLinha(l), 0);
   const qtd = linhas.reduce((s, l) => s + l.quantidade, 0);
   const cats = loja.menu.categories;
+  const procurando = busca.trim() !== "";
+  const achados = buscar(loja.menu, busca);
+  const maisPedidos = destaques(loja);
+  const acoes: AcoesProduto = {
+    qtdDe: (id) => linhas.reduce((s, l) => s + (l.produto.id === id ? l.quantidade : 0), 0),
+    aoAbrir: setEscolhendo,
+    aoSomar: (p) =>
+      temEscolhas(p) ? setEscolhendo(p) : porNoCarrinho({ produto: p, quantidade: 1, addonIds: [], removidos: [], obs: "" }),
+  };
 
   return (
-    <main className="loja">
-      <header className="loja-topo">
-        <h1>{loja.company.name}</h1>
-        <p className="suave">Peça aqui e retire no balcão. O pagamento é na retirada.</p>
-        <div className="loja-atalhos">
-          {ultimo && (
-            <Link className="link-btn" to={`/loja/${codigo}/pedido/${ultimo}`}>
-              Acompanhar meu último pedido
-            </Link>
-          )}
+    <main className="vitrine">
+      <header className="vit-topo">
+        <div className="vit-largura">
+          <span className="vit-selo" aria-hidden="true">
+            {iniciais(loja.company.name)}
+          </span>
+          <div className="vit-nome-loja">
+            <h1>{loja.company.name}</h1>
+            <p>Retire e pague no balcão</p>
+          </div>
           {loja.company.whatsapp && (
-            <a className="link-btn" href={linkWhatsapp(loja.company.whatsapp)} target="_blank" rel="noreferrer">
-              Falar no WhatsApp
+            <a className="vit-zap" href={linkWhatsapp(loja.company.whatsapp)} target="_blank" rel="noreferrer" aria-label="Falar no WhatsApp">
+              <Icone nome="whatsapp" tamanho={24} />
             </a>
           )}
         </div>
       </header>
 
+      {cats.length > 0 && (
+        <div className="vit-largura vit-busca" role="search">
+          <Icone nome="busca" tamanho={20} />
+          <input
+            type="search"
+            enterKeyHint="search"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            placeholder="Buscar no cardápio"
+            aria-label="Buscar no cardápio"
+          />
+          {procurando && (
+            <button type="button" onClick={() => setBusca("")} aria-label="Limpar busca">
+              <Icone nome="fechar" tamanho={18} />
+            </button>
+          )}
+        </div>
+      )}
+
+      {ultimo && (
+        <div className="vit-largura">
+          <Link className="vit-ultimo" to={`/loja/${codigo}/pedido/${ultimo}`}>
+            <Icone nome="conta" tamanho={20} />
+            Acompanhar meu último pedido
+            <Icone nome="seta" tamanho={18} />
+          </Link>
+        </div>
+      )}
+
       {cats.length === 0 ? (
-        <p className="suave">O cardápio ainda está vazio. Volte mais tarde.</p>
+        <p className="suave vit-largura vit-vazio">O cardápio ainda está vazio. Volte mais tarde.</p>
+      ) : procurando ? (
+        <section className="vit-largura vit-cat" aria-labelledby="t-busca">
+          <h2 id="t-busca" role="status">
+            {achados.length === 0 ? "Nada encontrado" : `${achados.length} ${achados.length === 1 ? "produto" : "produtos"}`}
+          </h2>
+          {achados.length === 0 ? (
+            <p className="suave">Tente outra palavra, ou limpe a busca para ver tudo.</p>
+          ) : (
+            <ListaProdutos produtos={achados} {...acoes} />
+          )}
+        </section>
       ) : (
         <>
-          {cats.length > 1 && (
-            <nav className="loja-cats" aria-label="Categorias">
-              {cats.map((c) => (
-                <a key={c.id} href={`#cat-${c.id}`}>
-                  {c.name}
-                </a>
-              ))}
-            </nav>
-          )}
-          {cats.map((c) => (
-            <section key={c.id} id={`cat-${c.id}`} className="loja-cat" aria-labelledby={`t-${c.id}`}>
-              <h2 id={`t-${c.id}`}>{c.name}</h2>
-              <ul className="loja-prods">
-                {c.products.map((p) => (
+          {maisPedidos.length > 0 && (
+            <section className="vit-destaques" aria-labelledby="t-mais">
+              <h2 id="t-mais" className="vit-largura">
+                Mais pedidos
+              </h2>
+              <ul>
+                {maisPedidos.map((p) => (
                   <li key={p.id}>
-                    <button
-                      type="button"
-                      className="loja-prod"
-                      disabled={p.soldOut}
-                      onClick={() => setEscolhendo(p)}
-                      aria-label={p.soldOut ? `${p.name}, esgotado` : undefined}
-                    >
-                      <span className="loja-prod-texto">
-                        <strong>{p.name}</strong>
-                        {p.description && <span className="suave loja-desc">{p.description}</span>}
-                        {p.soldOut ? (
-                          <Etiqueta tom="neutra" icone="relogio">
-                            Esgotado
-                          </Etiqueta>
-                        ) : (
-                          <Preco p={p} />
-                        )}
-                      </span>
-                      {p.imageUrl && <img src={p.imageUrl} alt="" loading="lazy" />}
+                    <button type="button" onClick={() => setEscolhendo(p)}>
+                      {p.imageUrl ? (
+                        <img src={p.imageUrl} alt="" />
+                      ) : (
+                        <span className="vit-sem-foto" aria-hidden="true">
+                          {iniciais(p.name)}
+                        </span>
+                      )}
+                      <strong className="vit-nome">{p.name}</strong>
+                      <Preco p={p} />
                     </button>
+                    <BotaoMais p={p} qtd={acoes.qtdDe(p.id)} aoClicar={() => acoes.aoSomar(p)} />
                   </li>
                 ))}
               </ul>
+            </section>
+          )}
+          {cats.length > 1 && <Categorias cats={cats} />}
+          {cats.map((c) => (
+            <section key={c.id} id={`cat-${c.id}`} className="vit-largura vit-cat" aria-labelledby={`t-${c.id}`}>
+              <h2 id={`t-${c.id}`}>{c.name}</h2>
+              <ListaProdutos produtos={c.products} {...acoes} />
             </section>
           ))}
         </>
       )}
 
-      <footer className="loja-rodape suave">
+      <footer className="vit-largura loja-rodape suave">
         Cardápio feito com <Marca className="loja-marca" />
         <Link to="/privacidade" className="loja-privacidade">
           Privacidade
@@ -184,13 +324,14 @@ export function Loja() {
       {linhas.length > 0 && (
         <button type="button" className="loja-barra" onClick={() => setCarrinhoAberto(true)}>
           <span>
-            <Icone nome="sacola" tamanho={18} /> Ver pedido ({qtd} {qtd === 1 ? "item" : "itens"})
+            <span className="loja-barra-qtd num">{qtd}</span>
+            <span className="so-leitor">{qtd === 1 ? "item." : "itens."}</span> Ver sacola
           </span>
           <strong className="num">{formatMoney(total)}</strong>
         </button>
       )}
 
-      {escolhendo && <EscolherItem produto={escolhendo} aoFechar={() => setEscolhendo(null)} aoAdicionar={porNoCarrinho} />}
+      {escolhendo && <EscolherItem comFoto produto={escolhendo} aoFechar={() => setEscolhendo(null)} aoAdicionar={porNoCarrinho} />}
       {carrinhoAberto && (
         <Carrinho
           codigo={codigo}

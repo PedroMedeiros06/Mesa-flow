@@ -10,7 +10,7 @@ import { AppModule } from "../../app.module.js";
 import { TokenVerifier } from "../../auth/token-verifier.js";
 import { configureApp } from "../../configure-app.js";
 import { DB } from "../../db/database.module.js";
-import { companies } from "../../db/schema.js";
+import { companies, products } from "../../db/schema.js";
 import { StorageClient } from "../../storage/storage.client.js";
 import { criarBancoDeTeste, criarRestaurante, type BancoDeTeste } from "../../testing/banco.js";
 import { criarEmissorDeTokens } from "../../testing/tokens.js";
@@ -93,6 +93,28 @@ describe("vitrine", () => {
     await comDono.post(`/api/stock/ingredients/${queijo.id}/movements`).send({ kind: "perda", quantityMilli: 200 }).expect(201);
     const depois = storefrontSchema.parse((await http().get(`/api/storefront/${codigo}`).expect(200)).body);
     expect(depois.menu.categories[0]!.products[0]!.soldOut).toBe(true);
+  });
+
+  it("mais pedidos: do mais vendido para o menos, sem cancelado, fora de venda ou de outro restaurante", async () => {
+    const cat = (await comDono.post("/api/catalog/categories").send({ name: "Bebidas" })).body.id;
+    const criar = async (name: string) =>
+      (await comDono.post("/api/catalog/products").send({ categoryId: cat, name, priceCents: 500 }).expect(201)).body.id as string;
+    const [suco, cha, agua] = [await criar("Suco"), await criar("Chá"), await criar("Água")];
+    const mais = async () => storefrontSchema.parse((await http().get(`/api/storefront/${codigo}`).expect(200)).body).featured;
+    expect(await mais()).toEqual([]);
+
+    await pedir(pedido({ items: [{ productId: suco, quantity: 2 }, { productId: cha, quantity: 5 }] })).expect(201);
+    await pedir(pedido({ items: [{ productId: agua, quantity: 3 }] })).expect(201);
+    const cancelado = (await pedir(pedido({ items: [{ productId: suco, quantity: 9 }] })).expect(201)).body;
+    await comDono.post(`/api/orders/${cancelado.id}/cancel`).send({ reason: "Desistiu" }).expect(200);
+    expect(await mais()).toEqual([cha, agua, suco]);
+
+    await banco.db.update(products).set({ active: false }).where(eq(products.id, agua));
+    expect(await mais()).toEqual([cha, suco]);
+
+    const b = await criarRestaurante(banco);
+    const [c] = await banco.db.select({ code: companies.code }).from(companies).where(eq(companies.id, b.companyId));
+    expect((await http().get(`/api/storefront/${c!.code}`).expect(200)).body.featured).toEqual([]);
   });
 
   it("restaurante bloqueado ou código que não existe dá 404", async () => {
