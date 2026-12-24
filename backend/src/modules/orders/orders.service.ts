@@ -305,10 +305,8 @@ export class OrdersService {
     );
     if (totais.subtotalCents > MAX_CENTS * 10) throw invalido("items", "Pedido acima do limite. Divida em mais de um pedido.");
     if (data.expectedTotalCents != null && data.expectedTotalCents !== totais.totalCents) {
-      throw new ConflictException({
-        statusCode: 409,
-        message: `Os preços mudaram enquanto você montava o pedido. O total agora é ${formatMoney(totais.totalCents)}. Confira e peça de novo.`,
-      });
+      const message = `Os preços mudaram enquanto você montava o pedido. O total agora é ${formatMoney(totais.totalCents)}. Confira e peça de novo.`;
+      throw new ConflictException({ statusCode: 409, message, issues: [{ path: "expectedTotalCents", message }] });
     }
 
     let receivedCents: number | null = null;

@@ -45,8 +45,8 @@ export function Sacola({
   linhas: LinhaCarrinho[];
   aoMudar: (f: (l: LinhaCarrinho[]) => LinhaCarrinho[]) => void;
   aoFechar: () => void;
-  /** Um preço, a taxa ou um produto mudou no meio do pedido: lê o cardápio de novo. */
-  aoRecarregar: () => Promise<void>;
+  /** Um preço, a taxa ou um produto mudou no meio do pedido: lê o cardápio de novo e diz o que saiu da sacola. */
+  aoRecarregar: () => Promise<string[]>;
   aoPedir: (id: string) => void;
 }) {
   const id = useId();
@@ -93,6 +93,7 @@ export function Sacola({
   const mudarItens = (chave: string, quantidade: number) => {
     aoMudar((ls) => mudarQuantidade(ls, chave, quantidade));
     setRequisicao(crypto.randomUUID());
+    setErro(null);
   };
 
   async function pedir(e: FormEvent) {
@@ -144,7 +145,19 @@ export function Sacola({
           : "Não foi possível enviar. Confira a internet e tente de novo.",
       );
       // Produto, preço ou taxa mudou: mostra os valores de agora junto do aviso.
-      if (falha instanceof ApiErro && (falha.status === 409 || falha.status === 400)) await aoRecarregar().catch(() => undefined);
+      if (falha instanceof ApiErro && (falha.status === 409 || falha.status === 400)) {
+        const sairam = await aoRecarregar().catch((): string[] => []);
+        if (sairam.length) {
+          // Nunca tira um item calado: o cliente pediria de novo sem perceber que falta um.
+          const sobrou = linhas.some((l) => !sairam.includes(l.produto.name));
+          setErro(
+            `${juntar(sairam)} ${sairam.length === 1 ? "acabou e saiu" : "acabaram e saíram"} da sacola. ` +
+              (sobrou ? "Confira os itens antes de pedir." : "Escolha outro item no cardápio."),
+          );
+          setRequisicao(crypto.randomUUID());
+        }
+        if (sairam.length || falha.issues.some((i) => i.path.split(".")[0] === "items")) irPara("itens");
+      }
       setEnviando(false);
     }
   }
@@ -342,6 +355,7 @@ export function Sacola({
 
         {vazia ? (
           <footer className="sacola-pe">
+            {erro && <Aviso>{erro}</Aviso>}
             <Botao largo onClick={aoFechar}>
               Ver o cardápio
             </Botao>
@@ -382,6 +396,9 @@ export function Sacola({
     </dialog>
   );
 }
+
+/** "Bacon Lovers", "Bacon Lovers e Chope", "Bacon Lovers, Chope e Suco" */
+const juntar = (nomes: string[]) => (nomes.length > 1 ? `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}` : (nomes[0] ?? ""));
 
 /** Adicionais, o que foi tirado e a observação de um item. */
 function Escolhas({ linha }: { linha: LinhaCarrinho }) {

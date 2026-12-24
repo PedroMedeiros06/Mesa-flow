@@ -66,8 +66,8 @@ Todos os pares passam de 4,5:1, o mínimo para texto pequeno. O laranja sobre o 
   - no computador, barra lateral escura com o restaurante e o código no topo;
   - no celular, barra de abas embaixo com Início, Mesas, Balcão, Cozinha e Mais.
 - **Mesas:** grade de números grandes, com a comanda da mesa selecionada ao lado (no celular, embaixo).
-- **Cozinha:** três colunas (Novos, Em preparo, Prontos). Cada pedido é uma comanda com uma faixa colorida de status.
-- **Vitrine:** pensada para o celular. Topo laranja com o nome do restaurante, busca, abas fixas ("Todos" e uma por categoria), "Mais pedidos" de cada aba (30 dias, até metade dos produtos dela), lista com foto e botão de adicionar, e a sacola sempre visível embaixo.
+- **Cozinha:** três colunas (Novo, Em preparo, Pronto) e, embaixo, a lista dos que saíram para entrega. Cada pedido é uma comanda com uma faixa colorida de status.
+- **Vitrine:** pensada para o celular. Topo laranja com o nome do restaurante, busca, abas fixas ("Todos" e uma por categoria), "Mais pedidos" de cada aba (30 dias, até metade dos produtos dela), lista com foto e botão de adicionar, e a sacola sempre visível embaixo. A sacola abre em tela cheia no celular e num painel à direita no computador, em dois passos: os itens; depois, entrega ou retirada, dados e pagamento. O total e o botão ficam sempre à vista, e os avisos aparecem junto deles.
 - Cantos: 6 px nas comandas, 12 px em campos e botões, 22 px em blocos grandes. Os raios mudam de propósito conforme a hierarquia.
 
 ## Decisões para aprovar

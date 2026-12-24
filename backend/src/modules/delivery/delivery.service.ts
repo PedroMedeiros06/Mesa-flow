@@ -77,7 +77,10 @@ export class DeliveryService {
       .from(deliveryAreas)
       .innerJoin(companies, eq(companies.id, deliveryAreas.companyId))
       .where(and(eq(deliveryAreas.companyId, companyId), eq(deliveryAreas.id, dados.areaId), eq(companies.deliveryEnabled, true)));
-    if (!area) throw conflito("O restaurante não está entregando nesse bairro agora. Escolha outro bairro ou retire no local.");
+    if (!area) {
+      const message = "O restaurante não está entregando nesse bairro agora. Escolha outro bairro ou retire no local.";
+      throw new ConflictException({ statusCode: 409, message, issues: [{ path: "delivery.areaId", message }] });
+    }
     const { cep, street, number, complement, reference } = dados;
     return {
       address: { cep, street, number, complement, reference, district: area.district, city: area.city, state: area.state },

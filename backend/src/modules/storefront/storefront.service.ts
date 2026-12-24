@@ -86,10 +86,8 @@ export class StorefrontService {
       const corpo = erro instanceof HttpException ? (erro.getResponse() as { shortages?: Falta[] }) : null;
       if (erro instanceof ConflictException && corpo?.shortages) {
         const nomes = corpo.shortages.map((f) => f.name.toLowerCase()).join(", ");
-        throw new ConflictException({
-          statusCode: 409,
-          message: `Acabou ${nomes} agora há pouco. Tire o item do pedido ou escolha outro.`,
-        });
+        const message = `Não há ${nomes} para a quantidade pedida. Diminua a quantidade ou tire o item.`;
+        throw new ConflictException({ statusCode: 409, message, issues: [{ path: "items", message }] });
       }
       throw erro;
     }

@@ -204,11 +204,14 @@ export function Loja() {
       return novas;
     });
 
-  /** Lê o cardápio de novo e refaz a sacola com os preços de agora. */
+  /** Lê o cardápio de novo e refaz a sacola com os preços de agora. Devolve o nome do que esgotou ou saiu de venda. */
   async function recarregar() {
     const agora = await apiLoja.abrir(codigo);
     setLoja(agora);
-    mudar((l) => atualizarCarrinho(l, agora.menu));
+    const novas = atualizarCarrinho(linhas, agora.menu);
+    mudar(() => novas);
+    const ficaram = new Set(novas.map((l) => l.produto.id));
+    return [...new Set(linhas.filter((l) => !ficaram.has(l.produto.id)).map((l) => l.produto.name))];
   }
 
   function porNoCarrinho(nova: NovaLinha) {

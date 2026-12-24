@@ -209,6 +209,7 @@ describe("vitrine", () => {
       const corpo = pedido({ delivery: endereco(), expectedTotalCents: 3800 });
       const r = await pedir(corpo).expect(409);
       expect(r.body.message.replace(/\u00a0/g, " ")).toContain("O total agora é R$ 40,00");
+      expect(r.body.issues[0].path).toBe("expectedTotalCents");
       expect((await comDono.get("/api/orders")).body).toEqual([]);
       await pedir({ ...corpo, expectedTotalCents: 4000 }).expect(201);
     });
@@ -246,7 +247,8 @@ describe("vitrine", () => {
 
       const fim = await acompanhar(id);
       expect(fim).toMatchObject({ status: "entregue", delivery: { district: "Pinheiros", address: null } });
-      expect(JSON.stringify(fim)).not.toContain("870");
+      // Textos com espaço: um número solto poderia aparecer por acaso dentro de um id.
+      for (const trecho of ["Rua dos Pinheiros", "apto 12", "portão azul"]) expect(JSON.stringify(fim)).not.toContain(trecho);
       expect((await comDono.get("/api/orders")).body).toEqual([]);
     });
 
@@ -279,8 +281,10 @@ describe("vitrine", () => {
 
   it("sem estoque avisa o cliente sem mostrar saldo", async () => {
     const res = await pedir(pedido({ items: [{ productId: lasanha, quantity: 3 }] })).expect(409);
-    expect(res.body.message).toBe("Acabou muçarela agora há pouco. Tire o item do pedido ou escolha outro.");
+    expect(res.body.message).toBe("Não há muçarela para a quantidade pedida. Diminua a quantidade ou tire o item.");
     expect(res.body).not.toHaveProperty("shortages");
+    // A tela usa isto para levar o cliente de volta aos itens.
+    expect(res.body.issues[0].path).toBe("items");
   });
 
   it("pedido de outro restaurante não aparece no acompanhamento", async () => {

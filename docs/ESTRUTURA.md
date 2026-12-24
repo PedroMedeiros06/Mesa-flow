@@ -59,7 +59,7 @@ MesaFlow/
 | Rota | Para quem | O que faz |
 |---|---|---|
 | `/` | dono de restaurante interessado | apresenta o produto, planos, contato via WhatsApp |
-| `/loja/:codigo` | cliente final, no celular | cardápio do restaurante, carrinho, pedido para retirada |
+| `/loja/:codigo` | cliente final, no celular | cardápio do restaurante, sacola, pedido para entrega ou retirada |
 | `/loja/:codigo/pedido/:id` | cliente final | acompanha o status do pedido |
 | `/termos`, `/privacidade` | qualquer pessoa | termos de uso e política de privacidade (LGPD). **Texto-base para revisão jurídica**, com campos entre colchetes para os dados da empresa |
 | `/mesa/:token` | cliente sentado à mesa, pelo QR | vê a conta aberta da mesa (tempo, quem atendeu, pedidos com andamento, total) e chama o garçom |
@@ -78,7 +78,7 @@ MesaFlow/
 | `/app` | computador | resumo do dia: vendas, ticket médio, pedidos abertos, mais vendidos |
 | `/app/mesas` | tablet / celular do garçom | mapa de mesas, abrir comanda, lançar rodada, fechar conta |
 | `/app/balcao` | computador do caixa | PDV para pedido de balcão |
-| `/app/cozinha` | tela na cozinha | fila de pedidos por status, com som e impressão |
+| `/app/cozinha` | tela na cozinha | fila de pedidos por status, com som e impressão; embaixo, os que saíram para entrega, com endereço, telefone e quanto receber |
 | `/app/pedidos` | computador | histórico e busca de pedidos |
 | `/app/cardapio` | computador | produtos, categorias, adicionais, fotos, descontos |
 | `/app/estoque` | computador | ingredientes, ficha técnica, ajustes |
@@ -104,7 +104,7 @@ MesaFlow/
 | `members` | equipe, permissões, bloqueio e link de senha (gerado sem e-mail, enviado pelo dono) |
 | `catalog` | categorias, produtos, adicionais, fotos, descontos |
 | `stock` | ingredientes, ficha técnica, movimentações |
-| `orders` | pedidos de balcão e da vitrine, status, cancelamento |
+| `orders` | pedidos de balcão e da vitrine, status, cancelamento; na entrega, a cópia do endereço e da taxa (migração 0013) |
 | `tabs` | mesas, comandas, pagamentos parciais, divisão da conta |
 | `storefront` | rotas públicas da vitrine |
 | `delivery` | bairros atendidos e taxa de cada um (migração 0012). `DeliveryService.publicAreas` é a única regra de "tem entrega": ligada em `companies.delivery_enabled` e com pelo menos um bairro. `forOrder` resolve endereço e taxa dentro da transação do pedido |
@@ -137,7 +137,7 @@ Regras transversais:
 | 9.2 | **Equipe e senha**: cadastrar funcionário (nome, CPF, e-mail, permissões), editar permissões, bloquear e desbloquear, e gerar o link de senha que o responsável manda pelo WhatsApp. Ninguém mexe no dono nem no próprio acesso, e só se dá ou tira permissão que a própria pessoa tem. O link sai do Supabase Auth sem enviar e-mail (`generate_link`) | dono cadastra o garçom e o garçom entra sem ajuda técnica |
 | 10 | **Dashboard** (tela Início, permissão `reports.view`): vendido no dia, ticket médio, mesas abertas agora, fila da cozinha, vendas por origem, mais vendidos e últimos 7 dias. **(proposta)** Conta como venda o pedido de balcão ou da vitrine não cancelado (pelo dia do pedido) e a comanda fechada no dia (pelo total congelado, com taxa); rodada de mesa não soma sozinha, para a mesa não contar duas vezes. "Hoje" é no fuso de São Paulo | números batem com o cenário de teste (balcão com desconto, cancelado, vitrine, mesa fechada com item cancelado e mesa aberta) |
 | 11 | **Admin + cobrança manual**. Parte de restaurantes pronta (cadastro, bloqueio, link do dono). Cobrança manual pronta (migração 0007): plano por restaurante (nome e preço livres, vencimento dia 1 a 28), "gerar faturas do mês" (repetir não duplica; inclui restaurantes bloqueados, o admin cancela se não fizer sentido), marcar paga com forma de pagamento, cancelar e desfazer (fatura nunca é apagada), atraso = pendente com vencimento antes de hoje em São Paulo. O restaurante (só quem tem `company.manage`) vê uma faixa de mensalidade atrasada. **Nada bloqueia sozinho**: o bloqueio continua manual. Exceção: o **teste grátis** (migração 0011). No cadastro o admin marca "teste grátis de 7 dias" com o plano do teste (padrão Completo); durante o teste valem os limites desse plano; no fim, sem plano definido na Cobrança, o restaurante fica fora do ar (login, painel, cardápio online e QR), sem apagar nada. Definir o plano encerra o teste; o admin pode estender o teste na lista | cadastro do restaurante até o primeiro pedido sem ajuda técnica |
-| 12 | **Entrega**, em partes. **12.1 (base, pronta):** o dono cadastra a taxa por bairro e cidade; sem taxa, ou com a entrega desligada, o cardápio online avisa que é só retirada no local, e o Início do painel lembra de cadastrar (dá para dispensar). Cidade e bairro são comparados sem acento nem maiúscula (`placeKey`), que é como o endereço do cliente será conferido. **12.2 (pronta, migração 0013):** na sacola o cliente escolhe entrega ou retirada; o CEP (ViaCEP, opcional) preenche a rua e escolhe o bairro; a taxa entra no total. O pedido guarda uma cópia do endereço e da taxa, e manda o total que a tela mostrou: se um preço ou a taxa mudou, a API recusa com o total novo em vez de cobrar outro valor. Pedido com endereço ganha o status `saiu` entre pronto e entregue; cancelado depois disso não devolve estoque. O endereço sai do link público quando o pedido termina. **Fora por enquanto:** entrega lançada pelo Balcão (telefone), pedido mínimo, horário de funcionamento e previsão de chegada | cliente de um bairro atendido pede com a taxa certa, e o de fora é avisado antes de montar o pedido |
+| 12 | **Entrega**, em partes. **12.1 (base, pronta):** o dono cadastra a taxa por bairro e cidade; sem taxa, ou com a entrega desligada, o cardápio online avisa que é só retirada no local, e o Início do painel lembra de cadastrar (dá para dispensar). Cidade e bairro são comparados sem acento nem maiúscula (`placeKey`), que é como o endereço do cliente será conferido. **12.2 (pronta, migração 0013):** na sacola o cliente escolhe entrega ou retirada; o CEP (ViaCEP, opcional) preenche a rua e escolhe o bairro; a taxa entra no total. O pedido guarda uma cópia do endereço e da taxa, e manda o total que a tela mostrou: se um preço ou a taxa mudou, a API recusa com o total novo em vez de cobrar outro valor. Produto que esgota no meio do pedido sai da sacola com aviso, nunca calado. Pedido com endereço ganha o status `saiu` entre pronto e entregue; cancelado depois disso não devolve estoque. O endereço sai do link público quando o pedido termina. **Fora por enquanto:** entrega lançada pelo Balcão (telefone), pedido mínimo, horário de funcionamento e previsão de chegada | cliente de um bairro atendido pede com a taxa certa, e o de fora é avisado antes de fechar o pedido |
 
 Cada etapa vira um ou mais commits e é mostrada antes de começar a próxima.
 
