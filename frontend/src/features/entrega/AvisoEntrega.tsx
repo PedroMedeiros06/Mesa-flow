@@ -34,7 +34,7 @@ export function AvisoEntrega() {
     return (
       <p className="aviso-entrega" role="status">
         <Icone nome="check" tamanho={20} />
-        <span>Certo, só retirada no local. Se mudar de ideia, ligue a entrega no menu Entrega.</span>
+        <span>Certo, só retirada no local. Se mudar de ideia, ligue a entrega em Ajustes.</span>
       </p>
     );
   }
@@ -47,7 +47,7 @@ export function AvisoEntrega() {
           cardápio online avisa o cliente que o restaurante trabalha apenas com retirada no local.
         </p>
         <div className="aviso-entrega-acoes">
-          <Link className={classeBotao("primario", { pequeno: true })} to="/app/entrega">
+          <Link className={classeBotao("primario", { pequeno: true })} to="/app/ajustes?aba=entrega">
             Cadastrar taxas
           </Link>
           <Botao

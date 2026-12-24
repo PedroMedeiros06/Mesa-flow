@@ -1,9 +1,13 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { Link, useSearchParams } from "react-router";
 import { companySettingsInputSchema, companySettingsSchema, type CompanySettings } from "@mesaflow/shared";
 import { ApiErro } from "@/lib/http";
 import { sessao } from "@/lib/sessao";
+import { useSessao } from "@/lib/useSessao";
 import { Aviso, Botao, Campo, Comanda } from "@/ui/componentes";
 import { errosPorCampo, type ErrosCampos } from "../acesso/erros";
+import { Entrega } from "../entrega/Entrega";
+import { temModulo } from "../painel/menu";
 import { SeuPlano } from "./SeuPlano";
 import "./ajustes.css";
 
@@ -44,8 +48,51 @@ function taxaEmBps(texto: string): number | null {
   return Math.round(Number(t) * 100);
 }
 
-/** Tela /app/ajustes: dados do restaurante e o WhatsApp que aparece no cardápio online. */
+/** Tela /app/ajustes, em abas. A aba fica no endereço (?aba=entrega), para outras telas levarem direto a ela. */
 export function Ajustes() {
+  const perfil = useSessao("membro")?.profile;
+  const [parametros] = useSearchParams();
+  // O pedido com entrega vem do cardápio online: sem ele no plano, não há o que configurar.
+  const comEntrega = !!perfil && temModulo(perfil, "storefront");
+  const naEntrega = comEntrega && parametros.get("aba") === "entrega";
+
+  return (
+    <>
+      <div className="cab">
+        <div>
+          <h1>Ajustes</h1>
+          <p className="suave" style={{ marginTop: 6 }}>
+            Dados do restaurante e como ele trabalha.
+          </p>
+        </div>
+      </div>
+
+      {comEntrega && (
+        <nav className="abas" aria-label="Partes dos ajustes">
+          <Link to="/app/ajustes" replace aria-current={naEntrega ? undefined : "page"}>
+            Restaurante
+          </Link>
+          <Link to="/app/ajustes?aba=entrega" replace aria-current={naEntrega ? "page" : undefined}>
+            Entrega
+          </Link>
+        </nav>
+      )}
+
+      {/* As duas ficam montadas: trocar de aba não apaga o que a pessoa digitou e ainda não salvou. */}
+      <div hidden={naEntrega}>
+        <DadosRestaurante />
+      </div>
+      {comEntrega && (
+        <div hidden={!naEntrega}>
+          <Entrega />
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Aba Restaurante: nome, WhatsApp do cardápio online, documento, plano e taxa de serviço. */
+function DadosRestaurante() {
   const [atual, setAtual] = useState<CompanySettings | null>(null);
   const [nome, setNome] = useState("");
   const [razao, setRazao] = useState("");
@@ -106,15 +153,6 @@ export function Ajustes() {
 
   return (
     <>
-      <div className="cab">
-        <div>
-          <h1>Ajustes</h1>
-          <p className="suave" style={{ marginTop: 6 }}>
-            Dados do restaurante e o contato que aparece no cardápio online.
-          </p>
-        </div>
-      </div>
-
       {!atual && !erro && <p className="suave">Carregando...</p>}
       {erro && <Aviso>{erro}</Aviso>}
 

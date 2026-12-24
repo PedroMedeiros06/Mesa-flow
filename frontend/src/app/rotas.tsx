@@ -3,7 +3,6 @@ import { Entrar } from "@/features/acesso/Entrar";
 import { EntrarAdmin } from "@/features/acesso/EntrarAdmin";
 import { Ajustes } from "@/features/ajustes/Ajustes";
 import { Cardapio } from "@/features/cardapio/Cardapio";
-import { Entrega } from "@/features/entrega/Entrega";
 import { Estoque } from "@/features/estoque/Estoque";
 import { AcompanharPedido } from "@/features/loja/AcompanharPedido";
 import { Loja } from "@/features/loja/Loja";
@@ -48,7 +47,6 @@ const TELAS: Record<string, React.ReactNode> = {
   pedidos: <Pedidos />,
   cardapio: <Cardapio />,
   estoque: <Estoque />,
-  entrega: <Entrega />,
   equipe: <Equipe />,
   ajustes: <Ajustes />,
 };

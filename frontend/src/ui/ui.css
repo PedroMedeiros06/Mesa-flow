@@ -228,11 +228,87 @@
   text-overflow: ellipsis;
   cursor: pointer;
 }
-.seletor svg {
+.seletor svg,
+.busca-lista > svg {
   position: absolute;
   right: 14px;
   top: calc(50% - 9px);
   pointer-events: none;
+}
+/* campo que abre uma lista com busca */
+.busca-lista {
+  position: relative;
+}
+.busca-lista input {
+  padding-right: 40px;
+  text-overflow: ellipsis;
+}
+.busca-lista ul {
+  position: absolute;
+  z-index: 4;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: 264px;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  border: 2px solid var(--linha);
+  border-radius: var(--raio-md);
+  background: var(--papel);
+  box-shadow: var(--sombra);
+}
+.busca-lista li {
+  min-height: 40px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.busca-lista li.ativa {
+  background: var(--papel-2);
+}
+.busca-lista li[aria-selected="true"] {
+  font-weight: 800;
+}
+.busca-lista li.busca-vazia {
+  color: var(--tinta-2);
+  cursor: default;
+}
+/* A lista aberta passa por cima do cartão seguinte (a sombra do cartão cria uma camada só dele). */
+.comanda:has(.busca-lista ul:not([hidden])) {
+  z-index: 5;
+}
+
+/* ---------- abas: partes de uma mesma tela ---------- */
+.abas {
+  display: flex;
+  gap: 4px;
+  margin: -8px 0 24px;
+  border-bottom: 2px solid var(--linha);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.abas a {
+  flex: none;
+  min-height: 46px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  margin-bottom: -2px;
+  border-bottom: 3px solid transparent;
+  color: var(--tinta-2);
+  font-weight: 700;
+  text-decoration: none;
+}
+.abas a:hover {
+  color: var(--tinta);
+}
+.abas a[aria-current] {
+  color: var(--tinta);
+  border-bottom-color: var(--laranja);
 }
 .campo input:focus-visible,
 .campo select:focus-visible {

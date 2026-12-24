@@ -1,4 +1,7 @@
-/* Tela /app/entrega */
+/* Aba Entrega dos Ajustes */
+.entrega-recado {
+  margin: -14px 0 8px;
+}
 .entrega {
   display: grid;
   gap: 28px;
@@ -32,7 +35,7 @@
 }
 .entrega-cidade {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 92px;
+  grid-template-columns: 92px minmax(0, 1fr);
   gap: 12px;
   align-items: start;
 }

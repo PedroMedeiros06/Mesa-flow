@@ -82,9 +82,8 @@ MesaFlow/
 | `/app/pedidos` | computador | histórico e busca de pedidos |
 | `/app/cardapio` | computador | produtos, categorias, adicionais, fotos, descontos |
 | `/app/estoque` | computador | ingredientes, ficha técnica, ajustes |
-| `/app/entrega` | computador | liga a entrega e define a taxa de cada bairro, por cidade (vários de uma vez com a mesma taxa). Sem nenhuma taxa, o restaurante é só retirada |
 | `/app/equipe` | computador | funcionários e permissões |
-| `/app/ajustes` | computador | dados do restaurante, taxa de serviço, vitrine, histórico de alterações |
+| `/app/ajustes` | computador | em abas. **Restaurante:** dados, WhatsApp do cardápio online, plano e taxa de serviço. **Entrega** (`?aba=entrega`): liga a entrega e define a taxa de cada bairro, por cidade (lista do IBGE, vários bairros de uma vez com a mesma taxa); sem nenhuma taxa, o restaurante é só retirada |
 
 ### Admin da plataforma (`/admin`)
 | Rota | O que faz |
