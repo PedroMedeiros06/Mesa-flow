@@ -148,7 +148,9 @@ export class OrdersService {
     const esgotados = new Set(obrigatorios.map((o) => o.productId));
     // Sem opções suficientes para uma escolha obrigatória, não dá para montar o produto.
     for (const g of grupos) {
-      if (addons.filter((a) => a.groupId === g.id && !a.soldOut).length < g.min) esgotados.add(g.productId);
+      const opcoes = addons.filter((a) => a.groupId === g.id && !a.soldOut);
+      const cabem = g.repeat ? opcoes.reduce((s, a) => s + (a.available ?? Infinity), 0) : opcoes.length;
+      if (cabem < g.min) esgotados.add(g.productId);
     }
 
     return {
@@ -170,7 +172,7 @@ export class OrdersService {
                 addons: addons
                   .filter((a) => a.productId === p.id)
                   .map(({ id, name, priceCents, groupId, soldOut }) => ({ id, name, priceCents, groupId, soldOut })),
-                groups: grupos.filter((g) => g.productId === p.id).map(({ id, name, min, max }) => ({ id, name, min, max })),
+                groups: grupos.filter((g) => g.productId === p.id).map(({ id, name, min, max, repeat }) => ({ id, name, min, max, repeat })),
                 removable: removiveis.filter((r) => r.productId === p.id).map(({ ingredientId, name }) => ({ ingredientId, name })),
                 soldOut: esgotados.has(p.id),
               };
@@ -212,6 +214,8 @@ export class OrdersService {
         groupId: productAddons.groupId,
         ingredientId: productAddons.ingredientId,
         quantityMilli: productAddons.quantityMilli,
+        // Quantas vezes o saldo cobre esta opção. null = não gasta estoque.
+        available: sql<number | null>`${ingredients.stockMilli} / ${productAddons.quantityMilli}`,
         soldOut: sql<boolean>`coalesce(${ingredients.stockMilli} < ${productAddons.quantityMilli}, false)`,
       })
       .from(productAddons)
@@ -310,6 +314,8 @@ export class OrdersService {
         if (!a) throw invalido(`items.${i}.addonIds`, `Um adicional de ${prod.name} não está mais disponível.`);
         return a;
       });
+      const vezes = (id: string) => item.addonIds.filter((x) => x === id).length;
+      if (escolhidos.some((a) => a.groupId === null && vezes(a.id) > 1)) throw invalido(`items.${i}.addonIds`, "Adicional repetido.");
       const falta = wrongChoice(grupos.filter((g) => g.productId === prod.id), addons, item.addonIds);
       if (falta) throw invalido(`items.${i}.addonIds`, `${prod.name}, ${falta.name}: ${choiceHint(falta).toLowerCase()}.`);
       const extras = escolhidos.flatMap((a) => (a.ingredientId && a.quantityMilli ? [{ ingredientId: a.ingredientId, quantityMilli: a.quantityMilli }] : []));
@@ -327,7 +333,12 @@ export class OrdersService {
         // Na ordem do cardápio, não na ordem em que o cliente tocou.
         addons: addons
           .filter((a) => escolhidos.includes(a))
-          .map((a) => ({ name: a.name, priceCents: a.priceCents, group: grupos.find((g) => g.id === a.groupId)?.name ?? null })),
+          .map((a) => ({
+            name: a.name,
+            priceCents: a.priceCents,
+            group: grupos.find((g) => g.id === a.groupId)?.name ?? null,
+            ...(vezes(a.id) > 1 && { quantity: vezes(a.id) }),
+          })),
         removed: item.removedIngredientIds.map(
           (rid) => removiveis.find((r) => r.productId === prod.id && r.ingredientId === rid)?.name ?? "",
         ),

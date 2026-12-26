@@ -40,6 +40,7 @@ interface GrupoForm {
   nome: string;
   min: string;
   max: string;
+  repetir: boolean;
 }
 
 const inteiro = (texto: string) => (/^\d{1,2}$/.test(texto.trim()) ? Number(texto) : NaN);
@@ -134,7 +135,7 @@ export function EditorProduto({
   const [dias, setDias] = useState<number[]>(inicial?.weekdays ?? []);
   // Grupo que veio do banco usa o próprio id como chave.
   const [grupos, setGrupos] = useState<GrupoForm[]>(
-    (inicial?.groups ?? []).map((g) => ({ chave: g.id, id: g.id, nome: g.name, min: String(g.min), max: String(g.max) })),
+    (inicial?.groups ?? []).map((g) => ({ chave: g.id, id: g.id, nome: g.name, min: String(g.min), max: String(g.max), repetir: g.repeat })),
   );
   const [adicionais, setAdicionais] = useState<AdicionalForm[]>(
     (inicial?.addons ?? []).map((a) => ({
@@ -207,7 +208,7 @@ export function EditorProduto({
       active: ativo,
       weekdays: dias,
       addons,
-      groups: grupos.map((g) => ({ id: g.id, name: g.nome, min: inteiro(g.min), max: inteiro(g.max) })),
+      groups: grupos.map((g) => ({ id: g.id, name: g.nome, min: inteiro(g.min), max: inteiro(g.max), repeat: g.repetir })),
       recipe,
     });
     if (!dados.success) {
@@ -430,6 +431,12 @@ export function EditorProduto({
                   </button>
                 </div>
                 {min <= max && max > 0 && <p className="campo-ajuda">O cliente vê: “{choiceHint({ min, max })}”.</p>}
+                <Marcador
+                  rotulo="Pode repetir a mesma opção"
+                  ajuda="Para kits: 2 de frango e 3 de carne, por exemplo."
+                  checked={g.repetir}
+                  onChange={(e) => mudarGrupo(g.chave, { repetir: e.target.checked })}
+                />
                 {doGrupo.map((a, k) => linhaOpcao(a, `Opção ${k + 1}`, "Ex.: Frango grelhado"))}
                 {erros[`groups.${n}.options`] && <span className="campo-erro">{erros[`groups.${n}.options`]}</span>}
                 {cabeMais && (
@@ -447,7 +454,7 @@ export function EditorProduto({
               icone="mais"
               onClick={() => {
                 const chave = novaChave();
-                setGrupos((l) => [...l, { chave, nome: "", min: "1", max: "1" }]);
+                setGrupos((l) => [...l, { chave, nome: "", min: "1", max: "1", repetir: false }]);
                 setAdicionais((l) => [...l, novaOpcao(chave)]);
               }}
             >

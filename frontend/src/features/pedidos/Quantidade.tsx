@@ -7,11 +7,13 @@ export function Quantidade({
   aoMudar,
   nome,
   minimo = 0,
+  maximo = MAX_ITEM_QUANTITY,
 }: {
   valor: number;
   aoMudar: (q: number) => void;
   nome: string;
   minimo?: number;
+  maximo?: number;
 }) {
   return (
     <span className="qtd" role="group" aria-label={`Quantidade de ${nome}`}>
@@ -26,7 +28,7 @@ export function Quantidade({
       <output className="num" aria-live="polite">
         {valor}
       </output>
-      <button type="button" onClick={() => aoMudar(valor + 1)} disabled={valor >= MAX_ITEM_QUANTITY} aria-label={`Aumentar ${nome}`}>
+      <button type="button" onClick={() => aoMudar(valor + 1)} disabled={valor >= maximo} aria-label={`Aumentar ${nome}`}>
         <Icone nome="mais" tamanho={16} />
       </button>
     </span>

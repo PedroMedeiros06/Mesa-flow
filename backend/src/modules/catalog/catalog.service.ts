@@ -115,7 +115,7 @@ export class CatalogService {
       addons: addons
         .filter((a) => a.productId === p.id)
         .map(({ id, name, priceCents, active, groupId, ingredientId, quantityMilli }) => ({ id, name, priceCents, active, groupId, ingredientId, quantityMilli })),
-      groups: grupos.filter((g) => g.productId === p.id).map(({ id, name, min, max }) => ({ id, name, min, max })),
+      groups: grupos.filter((g) => g.productId === p.id).map(({ id, name, min, max, repeat }) => ({ id, name, min, max, repeat })),
       images: imgs.filter((i) => i.productId === p.id).map((i) => ({ id: i.id, url: this.storage.publicUrl(i.path) })),
       recipe: receita
         .filter((r) => r.productId === p.id)
@@ -399,13 +399,13 @@ export class CatalogService {
     const gruposAntes = new Set((await tx.select({ id: productChoiceGroups.id }).from(productChoiceGroups).where(doGrupo)).map((g) => g.id));
 
     const grupoIds: string[] = [];
-    for (const [position, { id, name, min, max }] of groups.entries()) {
+    for (const [position, { id, ...grupo }] of groups.entries()) {
       // delete() devolve false para id de outro produto ou repetido: aí nasce um grupo novo.
       if (id && gruposAntes.delete(id)) {
-        await tx.update(productChoiceGroups).set({ name, min, max, position }).where(and(doGrupo, eq(productChoiceGroups.id, id)));
+        await tx.update(productChoiceGroups).set({ ...grupo, position }).where(and(doGrupo, eq(productChoiceGroups.id, id)));
         grupoIds.push(id);
       } else {
-        const [novo] = await tx.insert(productChoiceGroups).values({ companyId, productId, name, min, max, position }).returning({ id: productChoiceGroups.id });
+        const [novo] = await tx.insert(productChoiceGroups).values({ ...grupo, companyId, productId, position }).returning({ id: productChoiceGroups.id });
         grupoIds.push(novo!.id);
       }
     }

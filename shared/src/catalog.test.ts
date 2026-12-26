@@ -15,7 +15,7 @@ describe("escolhas do produto", () => {
   });
 
   it("aponta o primeiro grupo com escolhas de menos ou de mais", () => {
-    const grupos = [{ id: "p", name: "Proteína", min: 1, max: 1 }, { id: "a", name: "Acompanhamento", min: 0, max: 2 }];
+    const grupos = [{ id: "p", name: "Proteína", min: 1, max: 1, repeat: false }, { id: "a", name: "Acompanhamento", min: 0, max: 2, repeat: false }];
     const opcoes = [["p1", "p"], ["p2", "p"], ["a1", "a"], ["a2", "a"], ["a3", "a"], ["solto", null]].map(([id, groupId]) => ({ id: id!, groupId: groupId ?? null }));
     const errado = (...ids: string[]) => wrongChoice(grupos, opcoes, ids)?.id;
     expect(errado()).toBe("p");
@@ -23,6 +23,17 @@ describe("escolhas do produto", () => {
     expect(errado("p1", "p2")).toBe("p");
     expect(errado("p1", "a1", "a2", "a3")).toBe("a");
     expect(errado("p1", "solto")).toBeUndefined();
+  });
+
+  it("repetir a opção só vale no grupo que aceita, e cada unidade conta", () => {
+    const opcoes = [{ id: "f", groupId: "s" }, { id: "c", groupId: "s" }];
+    const errado = (repeat: boolean, ...ids: string[]) => wrongChoice([{ id: "s", name: "Sabor", min: 3, max: 3, repeat }], opcoes, ids)?.id;
+    expect(errado(true, "f", "f", "c")).toBeUndefined();
+    expect(errado(true, "f", "c")).toBe("s");
+    expect(errado(true, "f", "f", "f", "c")).toBe("s");
+    expect(errado(false, "f", "f", "c")).toBe("s");
+    expect(erros({ groups: [{ name: "Sabor", min: 5, max: 5, repeat: true }], addons: [{ name: "Frango", priceCents: 0, group: 0 }] })).toEqual([]);
+    expect(addonLabel({ name: "Frango", group: "Sabor", quantity: 2 })).toBe("Sabor: 2× Frango");
   });
 
   it("recusa grupo sem opções suficientes, faixa invertida e grupo inexistente", () => {

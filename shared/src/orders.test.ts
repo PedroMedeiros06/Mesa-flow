@@ -61,10 +61,10 @@ describe("orderInputSchema", () => {
     expect(r).toMatchObject({ customerName: "", discount: null, receivedCents: null });
     expect(r.items[0]).toMatchObject({ addonIds: [], removedIngredientIds: [], notes: "" });
   });
-  it("recusa pedido vazio, quantidade zero e adicional repetido", () => {
+  it("recusa pedido vazio, quantidade zero e ingrediente tirado repetido", () => {
     expect(orderInputSchema.safeParse({ ...base, items: [] }).success).toBe(false);
     expect(orderInputSchema.safeParse({ ...base, items: [{ ...base.items[0], quantity: 0 }] }).success).toBe(false);
-    const repetido = { ...base.items[0], addonIds: [base.clientRequestId, base.clientRequestId] };
+    const repetido = { ...base.items[0], removedIngredientIds: [base.clientRequestId, base.clientRequestId] };
     expect(orderInputSchema.safeParse({ ...base, items: [repetido] }).success).toBe(false);
   });
   it("percentual acima de 100 é recusado", () => {

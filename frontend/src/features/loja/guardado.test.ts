@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { SellableMenu, SellableProduct } from "@mesaflow/shared";
-import { escolhasDa, type LinhaCarrinho } from "../pedidos/carrinho";
+import { escolhasDa, precoUnitario, type LinhaCarrinho } from "../pedidos/carrinho";
 import { atualizarCarrinho } from "./guardado";
 
 const opcao = (id: string, groupId: string | null, soldOut = false) => ({ id, name: id, priceCents: 0, groupId, soldOut });
 const marmita: SellableProduct = {
   id: "m", name: "Marmita", description: "", priceCents: 2000, promoPriceCents: null, imageUrl: null, removable: [], soldOut: false,
-  groups: [{ id: "g", name: "Proteína", min: 1, max: 1 }],
+  groups: [{ id: "g", name: "Proteína", min: 1, max: 1, repeat: false }],
   addons: [opcao("Frango", "g"), opcao("Carne", "g"), opcao("Ovo", null)],
 };
 const menu = (p: SellableProduct): SellableMenu => ({ categories: [{ id: "c", name: "C", products: [p] }] });
@@ -36,6 +36,14 @@ describe("sacola quando o cardápio muda", () => {
   it("acabou o produto", () => {
     const r = atualizarCarrinho([linha("a", "Frango")], menu({ ...marmita, soldOut: true }));
     expect(r).toEqual({ novas: [], avisos: ["Marmita acabou e saiu da sacola."] });
+  });
+
+  it("sabor repetido: cobra e mostra cada unidade", () => {
+    const kit = { ...marmita, groups: [{ id: "g", name: "Sabor", min: 3, max: 3, repeat: true }], addons: [opcao("Frango", "g"), { ...opcao("Carne", "g"), priceCents: 100 }] };
+    const l = { ...linha("a", "Carne", "Frango", "Carne"), produto: kit };
+    expect(escolhasDa(l)).toEqual(["Sabor: Frango", "Sabor: 2× Carne"]);
+    expect(precoUnitario(l)).toBe(2200);
+    expect(atualizarCarrinho([l], menu(kit)).novas[0]!.addonIds).toEqual(["Carne", "Frango", "Carne"]);
   });
 
   it("escolha aparece com o grupo; adicional, com o sinal de mais", () => {

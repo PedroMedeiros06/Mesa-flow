@@ -38,13 +38,19 @@ export function EscolherItem({
     setFaltando(null);
   }
 
+  /** Grupo que aceita repetir: o id entra na lista uma vez por unidade. */
+  function repetir(opcao: string, vezes: number) {
+    setAddonIds((l) => [...l.filter((x) => x !== opcao), ...Array<string>(vezes).fill(opcao)]);
+    setFaltando(null);
+  }
+
   function confirmar() {
     const errado = wrongChoice(produto.groups, produto.addons, addonIds);
     if (!errado) return aoAdicionar({ produto, quantidade, addonIds, removidos, obs });
     setFaltando(errado.id);
     const grupo = corpo.current?.querySelector<HTMLElement>(`[data-grupo="${errado.id}"]`);
     grupo?.scrollIntoView({ block: "center", behavior: "smooth" });
-    grupo?.querySelector<HTMLElement>("input:not(:disabled)")?.focus({ preventScroll: true });
+    grupo?.querySelector<HTMLElement>("input:not(:disabled), button:not(:disabled)")?.focus({ preventScroll: true });
   }
 
   const total = precoUnitario({ produto, addonIds }) * quantidade;
@@ -70,16 +76,26 @@ export function EscolherItem({
         {produto.description && <p className="suave">{produto.description}</p>}
         {produto.groups.map((g) => {
           const opcoes = opcoesDe(g.id);
-          const marcadas = opcoes.filter((a) => addonIds.includes(a.id)).length;
+          const marcadas = addonIds.filter((x) => opcoes.some((a) => a.id === x)).length;
           return (
             <fieldset key={g.id} className="escolhas" data-grupo={g.id} aria-describedby={`${id}-${g.id}`}>
               <legend>{g.name}</legend>
               <p id={`${id}-${g.id}`} className={faltando === g.id ? "campo-erro" : "campo-ajuda"} role={faltando === g.id ? "alert" : undefined}>
                 {choiceHint(g)}
+                {g.repeat && ", pode repetir"}
                 {g.max > 1 && marcadas > 0 && ` (${marcadas} de ${g.max})`}
               </p>
               {opcoes.map((a) => {
                 const marcada = addonIds.includes(a.id);
+                if (g.repeat) {
+                  const vezes = addonIds.filter((x) => x === a.id).length;
+                  return (
+                    <div key={a.id} className="escolha-qtd">
+                      <span className={a.soldOut ? "suave" : undefined}>{a.soldOut ? `${a.name}, esgotado` : rotuloDe(a)}</span>
+                      {!a.soldOut && <Quantidade valor={vezes} aoMudar={(q) => repetir(a.id, q)} nome={a.name} maximo={vezes + g.max - marcadas} />}
+                    </div>
+                  );
+                }
                 return (
                   <Marcador
                     key={a.id}

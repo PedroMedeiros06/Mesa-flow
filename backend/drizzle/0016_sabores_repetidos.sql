@@ -1,0 +1,1 @@
+ALTER TABLE "app"."product_choice_groups" ADD COLUMN "repeat" boolean DEFAULT false NOT NULL;

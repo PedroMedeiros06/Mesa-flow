@@ -151,7 +151,7 @@ export async function montar(db, storage, nomeModelo, codigo, log = console.log)
         const p = await api("POST", "/catalog/products", {
           categoryId, name, description, priceCents,
           ...(extra.promo && { promoPriceCents: extra.promo }),
-          groups: (extra.grupos ?? []).map(([n, min, max]) => ({ name: n, min, max })),
+          groups: (extra.grupos ?? []).map(([n, min, max, , repeat = false]) => ({ name: n, min, max, repeat })),
           addons: [
             ...(extra.grupos ?? []).flatMap(([, , , opcoes], group) => opcoes.map((o) => ({ ...opcao(o), group }))),
             ...(extra.addons ?? []).map(opcao),
@@ -186,8 +186,9 @@ export async function montar(db, storage, nomeModelo, codigo, log = console.log)
       const { id, groups, addons } = prod[nome];
       const padrao = groups.flatMap((g) => {
         const opcoes = addons.filter((a) => a.groupId === g.id).map((a) => a.id);
-        const faltam = g.min - opcoes.filter((o) => addonIds.includes(o)).length;
-        return opcoes.filter((o) => !addonIds.includes(o)).slice(0, Math.max(0, faltam));
+        const faltam = Math.max(0, g.min - addonIds.filter((o) => opcoes.includes(o)).length);
+        if (g.repeat) return Array.from({ length: faltam }, (_, n) => opcoes[n % opcoes.length]);
+        return opcoes.filter((o) => !addonIds.includes(o)).slice(0, faltam);
       });
       return { productId: id, quantity, ...extra, addonIds: [...addonIds, ...padrao] };
     };

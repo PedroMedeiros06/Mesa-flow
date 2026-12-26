@@ -226,6 +226,8 @@ export const productChoiceGroups = app
       name: text("name").notNull(),
       min: integer("min").notNull(),
       max: integer("max").notNull(),
+      // A mesma opção pode ser escolhida mais de uma vez (kit com sabores repetidos).
+      repeat: boolean("repeat").notNull().default(false),
       position: integer("position").notNull().default(0),
       ...timestamps,
     },
@@ -523,7 +525,7 @@ export const orderItems = app
       name: text("name").notNull(),
       quantity: integer("quantity").notNull(),
       unitPriceCents: integer("unit_price_cents").notNull(),
-      addons: jsonb("addons").$type<{ name: string; priceCents: number; group?: string | null }[]>().notNull(),
+      addons: jsonb("addons").$type<{ name: string; priceCents: number; group?: string | null; quantity?: number }[]>().notNull(),
       removed: jsonb("removed").$type<string[]>().notNull(),
       notes: text("notes").notNull().default(""),
       totalCents: integer("total_cents").notNull(),

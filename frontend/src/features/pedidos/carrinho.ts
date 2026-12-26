@@ -31,14 +31,17 @@ export function mudarQuantidade(lista: LinhaCarrinho[], chave: string, quantidad
   return lista.map((l) => (l.chave === chave ? { ...l, quantidade: Math.min(quantidade, MAX_ITEM_QUANTITY) } : l));
 }
 
-export function adicionaisDa(l: Pick<LinhaCarrinho, "produto" | "addonIds">) {
-  return l.produto.addons.filter((a) => l.addonIds.includes(a.id));
+/** Uma entrada por unidade: opção repetida aparece (e é cobrada) mais de uma vez. */
+function adicionaisDa(l: Pick<LinhaCarrinho, "produto" | "addonIds">) {
+  return l.addonIds.flatMap((id) => l.produto.addons.find((a) => a.id === id) ?? []);
 }
 
 /** "Proteína: carne", "+ Bacon": as escolhas de uma linha, na ordem do cardápio. */
 export function escolhasDa({ produto, addonIds }: Pick<LinhaCarrinho, "produto" | "addonIds">) {
   const grupo = (id: string | null) => produto.groups.find((g) => g.id === id)?.name;
-  return adicionaisDa({ produto, addonIds }).map((a) => addonLabel({ name: a.name, group: grupo(a.groupId) }));
+  return produto.addons
+    .filter((a) => addonIds.includes(a.id))
+    .map((a) => addonLabel({ name: a.name, group: grupo(a.groupId), quantity: addonIds.filter((id) => id === a.id).length }));
 }
 
 export function precoUnitario(l: Pick<LinhaCarrinho, "produto" | "addonIds">) {

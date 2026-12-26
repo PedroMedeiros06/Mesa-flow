@@ -399,6 +399,45 @@ describe("pedidos", () => {
       expect(p.soldOut).toBe(true);
     });
 
+    it("kit com sabores repetidos: cada unidade cobra e baixa estoque; sem repetir, recusa", async () => {
+      const kit = (repeat: boolean) => ({
+        categoryId: marmita.categoryId, name: "Kit", priceCents: 9000,
+        groups: [{ name: "Sabor", min: 3, max: 3, repeat }],
+        addons: [
+          { name: "Frango", priceCents: 0, group: 0, ingredientId: frango.id, quantityMilli: 1000 },
+          { name: "Carne", priceCents: 200, group: 0, ingredientId: carne.id, quantityMilli: 1000 },
+          { name: "Molho", priceCents: 0, group: repeat ? null : 0 },
+        ],
+      });
+      const p: Produto = (await como(donoA).post("/api/catalog/products").send(kit(true)).expect(201)).body;
+      const [f, c, molho] = p.addons.map((a) => a.id) as [string, string, string];
+      const pedirKit = (addonIds: string[], quantity = 1) => como(donoA).post("/api/orders").send(pedido([{ productId: p.id, quantity, addonIds }]));
+      const noMenu = async () =>
+        sellableMenuSchema.parse((await como(donoA).get("/api/orders/menu")).body).categories.flatMap((x) => x.products).find((x) => x.id === p.id)!;
+
+      await pedirKit([f, f]).expect(400);
+      await pedirKit([f, f, f, molho, molho]).expect(400);
+      expect((await pedirKit([f, c, c]).expect(409)).body.shortages[0]).toMatchObject({ name: "Carne (porção)", neededMilli: 2000 });
+
+      const r = await pedirKit([f, c, f]).expect(201);
+      expect(r.body.totalCents).toBe(9200);
+      expect(r.body.items[0].addons).toEqual([
+        { name: "Frango", priceCents: 0, group: "Sabor", quantity: 2 },
+        { name: "Carne", priceCents: 200, group: "Sabor" },
+      ]);
+      expect([await saldo(frango.id), await saldo(carne.id)]).toEqual([3000, 0]);
+      // Restam 3 frangos: ainda dá um kit. Depois de um avulso, não dá mais.
+      expect((await noMenu()).soldOut).toBe(false);
+      await pedir(["Frango"]).expect(201);
+      expect((await noMenu()).soldOut).toBe(true);
+      await como(donoA).post(`/api/orders/${r.body.id}/cancel`).send({ reason: "Desistiu" }).expect(200);
+      expect([await saldo(frango.id), await saldo(carne.id)]).toEqual([4000, 1000]);
+
+      const fixo: Produto = (await como(donoA).post("/api/catalog/products").send({ ...kit(false), name: "Kit fixo" }).expect(201)).body;
+      const ids = fixo.addons.map((a) => a.id);
+      await como(donoA).post("/api/orders").send(pedido([{ productId: fixo.id, quantity: 1, addonIds: [ids[0], ids[0], ids[1]] }])).expect(400);
+    });
+
     it("salvar o produto mantém os ids; tirar uma opção ou um grupo apaga só ela", async () => {
       const editar = (groups: object[], addons: object[]) =>
         como(donoA).patch(`/api/catalog/products/${marmita.id}`).send({ ...corpo(marmita.categoryId), groups, addons });

@@ -37,6 +37,8 @@ export const choiceGroupInputSchema = z
     name: texto(40, "Informe o nome da escolha"),
     min: escolhas("mínimo"),
     max: escolhas("máximo").min(1, "O máximo precisa ser pelo menos 1"),
+    /** O cliente pode pegar a mesma opção mais de uma vez: kit com 2 de frango e 3 de carne. */
+    repeat: z.boolean().default(false),
   })
   .refine((g) => g.min <= g.max, { path: ["max"], message: "O máximo não pode ser menor que o mínimo" });
 
@@ -90,7 +92,7 @@ export const productInputSchema = z.object({
   });
   p.groups.forEach((g, i) => {
     const opcoes = p.addons.filter((a) => a.group === i).length;
-    const precisa = Math.max(1, g.max);
+    const precisa = g.repeat ? 1 : g.max;
     if (opcoes < precisa) {
       ctx.addIssue({ code: "custom", path: ["groups", i, "options"], message: `Cadastre pelo menos ${precisa} ${precisa === 1 ? "opção" : "opções"} nesta escolha` });
     }
@@ -110,6 +112,7 @@ export const choiceGroupSchema = z.object({
   name: z.string(),
   min: z.number().int(),
   max: z.number().int(),
+  repeat: z.boolean(),
 });
 export type ChoiceGroup = z.infer<typeof choiceGroupSchema>;
 
@@ -168,15 +171,21 @@ export function choiceHint({ min, max }: Pick<ChoiceGroup, "min" | "max">): stri
   return `Escolha de ${min} a ${max}`;
 }
 
-/** Primeiro grupo com escolhas de menos ou de mais. undefined = está tudo certo. */
+/**
+ * Primeiro grupo com escolhas de menos ou de mais. undefined = está tudo certo.
+ * `chosen` traz o id uma vez para cada unidade escolhida.
+ */
 export function wrongChoice<G extends ChoiceGroup>(groups: G[], addons: { id: string; groupId: string | null }[], chosen: string[]): G | undefined {
   return groups.find((g) => {
-    const n = addons.filter((a) => a.groupId === g.id && chosen.includes(a.id)).length;
-    return n < g.min || n > g.max;
+    const opcoes = new Set(addons.filter((a) => a.groupId === g.id).map((a) => a.id));
+    const doGrupo = chosen.filter((id) => opcoes.has(id));
+    if (!g.repeat && new Set(doGrupo).size !== doGrupo.length) return true;
+    return doGrupo.length < g.min || doGrupo.length > g.max;
   });
 }
 
-/** Como a escolha aparece na sacola, na cozinha e no papel: "Proteína: carne" ou "+ Bacon". */
-export function addonLabel(a: { name: string; group?: string | null }): string {
-  return a.group ? `${a.group}: ${a.name}` : `+ ${a.name}`;
+/** Como a escolha aparece na sacola, na cozinha e no papel: "Proteína: carne", "Sabor: 2× frango" ou "+ Bacon". */
+export function addonLabel(a: { name: string; group?: string | null; quantity?: number }): string {
+  const nome = (a.quantity ?? 1) > 1 ? `${a.quantity}× ${a.name}` : a.name;
+  return a.group ? `${a.group}: ${nome}` : `+ ${nome}`;
 }

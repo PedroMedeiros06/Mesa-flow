@@ -113,6 +113,13 @@
       "when": 1798254637663,
       "tag": "0015_dias_da_semana",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798255110934,
+      "tag": "0016_sabores_repetidos",
+      "breakpoints": true
     }
   ]
 }

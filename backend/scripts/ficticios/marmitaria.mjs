@@ -15,6 +15,11 @@ const ingredientes = {
 
 const BASE = { "Embalagem de marmita": 1, Arroz: 0.2, Feijão: [0.12, true], Salada: [0.05, true] };
 const TAMANHO = ["Tamanho", 1, 1, [["Normal", 0], ["Grande (900 g)", 700, "Arroz", 0.1]]];
+// O mesmo sabor pode repetir: 2 de frango e 3 de carne.
+const SABORES = (n) => ["Sabor", n, n, [
+  ["Frango grelhado", 0, "Frango grelhado (porção)", 1], ["Carne de panela", 0, "Carne de panela (porção)", 1],
+  ["Estrogonofe de frango", 0, "Estrogonofe (porção)", 1], ["Omelete com legumes", 0, "Omelete (porção)", 1],
+], true];
 const casa = { grupos: [TAMANHO], addons: [["Ovo frito", 250], ["Farofa extra", 300, "Farofa", 0.05], ["Batata frita", 600, "Batata frita", 0.15]] };
 
 // Um produto por dia da semana (domingo a sábado). Só o de hoje aparece. Domingo não abre; as vendas de exemplo usam o de sábado.
@@ -51,7 +56,7 @@ const cardapio = {
       ] }],
   ],
   "Kits da semana": [
-    ["Kit 5 marmitas congeladas", "Escreva na observação os 5 sabores. Duram 30 dias no freezer.", 9990, { "Embalagem de marmita": 5 }, { promo: 9490 }],
+    ["Kit 5 marmitas congeladas", "Escolha os sabores, pode repetir. Duram 30 dias no freezer.", 9990, { "Embalagem de marmita": 5 }, { promo: 9490, grupos: [SABORES(5)] }],
     ["Kit fit 10 marmitas", "Frango, legumes e arroz integral, 350 g cada. Congeladas.", 18990, { "Embalagem de marmita": 10 }, {}],
   ],
   Bebidas: [
@@ -83,7 +88,7 @@ function combos(semana) {
 /** O meio do almoço: balcão, retirada, entregas na fila e na rua, e o prato do dia trocado. */
 async function agora({ api, ing, prod, item, vender, avancar, online, para, sair }) {
   const dia = pratoDoDia(semanaDeHoje());
-  const extra = (nome, ...quais) => ({ addonIds: prod[nome].addons.filter((a) => quais.includes(a.name)).map((a) => a.id) });
+  const extra = (nome, ...quais) => ({ addonIds: quais.map((q) => prod[nome].addons.find((a) => a.name === q).id) });
   const sem = (nome) => ({ removedIngredientIds: [ing[nome]] });
 
   for (const [nome, itens] of [["Patrícia", [item(dia, 2)]], ["Roberto", [item("Frango grelhado"), item("Suco de laranja")]], ["Débora", [item("Parmegiana de frango"), item("Pudim de leite")]]]) {
@@ -99,7 +104,7 @@ async function agora({ api, ing, prod, item, vender, avancar, online, para, sair
   const pronto = await online("Eduardo", "dinheiro", [item(dia), item("Água mineral")], { receivedCents: 5000, ...para("Belém", "Rua Belém", "88") });
   await avancar(pronto.id, "pronto");
   for (const [nome, bairro, rua, numero, itens] of [
-    ["Vanessa", "Penha", "Rua Padre João", "310", [item("Kit 5 marmitas congeladas", 1, { notes: "2 frango, 2 carne de panela, 1 estrogonofe" })]],
+    ["Vanessa", "Penha", "Rua Padre João", "310", [item("Kit 5 marmitas congeladas", 1, extra("Kit 5 marmitas congeladas", "Frango grelhado", "Frango grelhado", "Carne de panela", "Carne de panela", "Carne de panela"))]],
     ["Anderson", "Tatuapé", "Rua Apucarana", "745", [item("Estrogonofe de frango", 2), item("Pudim de leite", 2)]],
   ]) await sair((await online(nome, "pix", itens, para(bairro, rua, numero))).id);
 

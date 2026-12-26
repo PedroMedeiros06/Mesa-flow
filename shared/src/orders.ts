@@ -119,7 +119,8 @@ export const orderItemInputSchema = z.object({
     .int()
     .min(1, "Quantidade mínima é 1")
     .max(MAX_ITEM_QUANTITY, `No máximo ${MAX_ITEM_QUANTITY} por item`),
-  addonIds: ids(40),
+  /** Uma vez por unidade: só opção de grupo que aceita repetir pode vir mais de uma vez. */
+  addonIds: z.array(z.uuid()).max(100).default([]),
   removedIngredientIds: ids(50),
   notes: z.string().trim().max(140, "Use no máximo 140 caracteres").default(""),
 });
@@ -168,8 +169,8 @@ export const orderItemSchema = z.object({
   name: z.string(),
   quantity: z.number().int(),
   unitPriceCents: z.number().int(),
-  /** group: nome do grupo de escolha ("Proteína"); null ou ausente = adicional solto. */
-  addons: z.array(z.object({ name: z.string(), priceCents: z.number().int(), group: z.string().nullish() })),
+  /** quantity: só quando a opção se repete no mesmo item; priceCents é de uma. group: nome do grupo de escolha ("Proteína"); null ou ausente = adicional solto. */
+  addons: z.array(z.object({ name: z.string(), priceCents: z.number().int(), group: z.string().nullish(), quantity: z.number().int().optional() })),
   removed: z.array(z.string()),
   notes: z.string(),
   totalCents: z.number().int(),
