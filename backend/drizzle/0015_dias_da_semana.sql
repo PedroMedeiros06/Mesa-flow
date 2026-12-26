@@ -1,0 +1,2 @@
+ALTER TABLE "app"."products" ADD COLUMN "weekdays" integer[] DEFAULT '{}'::integer[] NOT NULL;--> statement-breakpoint
+ALTER TABLE "app"."products" ADD CONSTRAINT "products_weekdays" CHECK ("app"."products"."weekdays" <@ array[0,1,2,3,4,5,6]);

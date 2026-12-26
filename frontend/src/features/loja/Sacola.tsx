@@ -46,7 +46,7 @@ export function Sacola({
   aoMudar: (f: (l: LinhaCarrinho[]) => LinhaCarrinho[]) => void;
   aoFechar: () => void;
   /** Um preço, a taxa ou um produto mudou no meio do pedido: lê o cardápio de novo e diz o que saiu da sacola. */
-  aoRecarregar: () => Promise<string[]>;
+  aoRecarregar: () => Promise<{ avisos: string[]; vazia: boolean }>;
   aoPedir: (id: string) => void;
 }) {
   const id = useId();
@@ -146,17 +146,12 @@ export function Sacola({
       );
       // Produto, preço ou taxa mudou: mostra os valores de agora junto do aviso.
       if (falha instanceof ApiErro && (falha.status === 409 || falha.status === 400)) {
-        const sairam = await aoRecarregar().catch((): string[] => []);
-        if (sairam.length) {
-          // Nunca tira um item calado: o cliente pediria de novo sem perceber que falta um.
-          const sobrou = linhas.some((l) => !sairam.includes(l.produto.name));
-          setErro(
-            `${juntar(sairam)} ${sairam.length === 1 ? "acabou e saiu" : "acabaram e saíram"} da sacola. ` +
-              (sobrou ? "Confira os itens antes de pedir." : "Escolha outro item no cardápio."),
-          );
+        const { avisos, vazia } = await aoRecarregar().catch(() => ({ avisos: [], vazia: false }));
+        if (avisos.length) {
+          setErro([...avisos, ...(vazia ? [] : ["Confira os itens antes de pedir."])].join(" "));
           setRequisicao(crypto.randomUUID());
         }
-        if (sairam.length || falha.issues.some((i) => i.path.split(".")[0] === "items")) irPara("itens");
+        if (avisos.length || falha.issues.some((i) => i.path.split(".")[0] === "items")) irPara("itens");
       }
       setEnviando(false);
     }
@@ -396,9 +391,6 @@ export function Sacola({
     </dialog>
   );
 }
-
-/** "Bacon Lovers", "Bacon Lovers e Chope", "Bacon Lovers, Chope e Suco" */
-const juntar = (nomes: string[]) => (nomes.length > 1 ? `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}` : (nomes[0] ?? ""));
 
 /** Adicionais, o que foi tirado e a observação de um item. */
 function Escolhas({ linha }: { linha: LinhaCarrinho }) {

@@ -181,7 +181,16 @@ export async function montar(db, storage, nomeModelo, codigo, log = console.log)
     }
     log(`Entrega em ${Object.keys(bairros).length} bairros.`);
 
-    const item = (nome, quantity = 1, extra = {}) => ({ productId: prod[nome].id, quantity, ...extra });
+    // Escolha obrigatória que o modelo não disse: fica com as primeiras opções do grupo.
+    const item = (nome, quantity = 1, { addonIds = [], ...extra } = {}) => {
+      const { id, groups, addons } = prod[nome];
+      const padrao = groups.flatMap((g) => {
+        const opcoes = addons.filter((a) => a.groupId === g.id).map((a) => a.id);
+        const faltam = g.min - opcoes.filter((o) => addonIds.includes(o)).length;
+        return opcoes.filter((o) => !addonIds.includes(o)).slice(0, Math.max(0, faltam));
+      });
+      return { productId: id, quantity, ...extra, addonIds: [...addonIds, ...padrao] };
+    };
     const doCombo = (c) => c.map(([n, q]) => item(n, q));
     const vender = (itens, extra = {}) =>
       api("POST", "/orders", { clientRequestId: randomUUID(), paymentMethod: "pix", items: itens, ...extra });

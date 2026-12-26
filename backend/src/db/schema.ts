@@ -195,9 +195,12 @@ export const products = app
       promoPriceCents: integer("promo_price_cents"),
       position: integer("position").notNull().default(0),
       active: boolean("active").notNull().default(true),
+      // Dias em que é vendido (0 = domingo). Vazio = todos. É o que faz o prato do dia trocar sozinho.
+      weekdays: integer("weekdays").array().notNull().default(sql`'{}'::integer[]`),
       ...timestamps,
     },
     (t) => [
+      check("products_weekdays", sql`${t.weekdays} <@ array[0,1,2,3,4,5,6]`),
       check("products_promo_below_price", sql`${t.promoPriceCents} is null or ${t.promoPriceCents} between 0 and ${t.priceCents} - 1`),
       unique("products_company_id").on(t.companyId, t.id),
       // Categoria com produto não pode ser apagada (restrict): o dono move ou apaga os produtos antes.

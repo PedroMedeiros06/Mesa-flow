@@ -10,6 +10,7 @@ import {
   parseQuantity,
   quantityToInput,
   productInputSchema,
+  WEEKDAY_LABELS,
   type Category,
   type IngredientOption,
   type Product,
@@ -130,6 +131,7 @@ export function EditorProduto({
   const [preco, setPreco] = useState(inicial ? moneyToInput(inicial.priceCents) : "");
   const [promo, setPromo] = useState(inicial?.promoPriceCents != null ? moneyToInput(inicial.promoPriceCents) : "");
   const [ativo, setAtivo] = useState(inicial?.active ?? true);
+  const [dias, setDias] = useState<number[]>(inicial?.weekdays ?? []);
   // Grupo que veio do banco usa o próprio id como chave.
   const [grupos, setGrupos] = useState<GrupoForm[]>(
     (inicial?.groups ?? []).map((g) => ({ chave: g.id, id: g.id, nome: g.name, min: String(g.min), max: String(g.max) })),
@@ -203,6 +205,7 @@ export function EditorProduto({
       priceCents: priceCents ?? 0,
       promoPriceCents,
       active: ativo,
+      weekdays: dias,
       addons,
       groups: grupos.map((g) => ({ id: g.id, name: g.nome, min: inteiro(g.min), max: inteiro(g.max) })),
       recipe,
@@ -371,6 +374,27 @@ export function EditorProduto({
           checked={ativo}
           onChange={(e) => setAtivo(e.target.checked)}
         />
+
+        <fieldset className="editor-dias">
+          <legend>Dias em que é vendido</legend>
+          <div className="filtros">
+            {WEEKDAY_LABELS.map((nome, d) => (
+              <button
+                key={nome}
+                type="button"
+                aria-pressed={dias.includes(d)}
+                onClick={() => setDias((l) => (l.includes(d) ? l.filter((x) => x !== d) : [...l, d]))}
+              >
+                {nome}
+              </button>
+            ))}
+          </div>
+          <p className="campo-ajuda">
+            {dias.length === 0 || dias.length === 7
+              ? "Todos os dias. Para um prato do dia, marque só os dias dele: o cardápio troca sozinho à meia-noite."
+              : "Nos outros dias ele não aparece no cardápio online nem no balcão."}
+          </p>
+        </fieldset>
 
         <fieldset className="editor-bloco">
           <legend>Escolhas do cliente</legend>

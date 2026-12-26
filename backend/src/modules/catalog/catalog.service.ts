@@ -111,6 +111,7 @@ export class CatalogService {
       priceCents: p.priceCents,
       promoPriceCents: p.promoPriceCents,
       active: p.active,
+      weekdays: p.weekdays,
       addons: addons
         .filter((a) => a.productId === p.id)
         .map(({ id, name, priceCents, active, groupId, ingredientId, quantityMilli }) => ({ id, name, priceCents, active, groupId, ingredientId, quantityMilli })),
@@ -233,6 +234,7 @@ export class CatalogService {
           description: data.description,
           priceCents: data.priceCents,
           promoPriceCents: data.promoPriceCents,
+          weekdays: data.weekdays,
           active: data.active,
           position: await this.proximaPosicao(tx, companyId, data.categoryId),
         })
@@ -261,6 +263,7 @@ export class CatalogService {
           description: data.description,
           priceCents: data.priceCents,
           promoPriceCents: data.promoPriceCents,
+          weekdays: data.weekdays,
           active: data.active,
           // Ao trocar de categoria, o produto vai para o fim da nova.
           ...(mudouCategoria ? { position: await this.proximaPosicao(tx, companyId, data.categoryId) } : {}),

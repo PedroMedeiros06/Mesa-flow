@@ -116,6 +116,20 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 180px);
   gap: 16px;
 }
+.editor-dias {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.editor-dias legend {
+  font-weight: 700;
+  font-size: var(--t-sm);
+  margin-bottom: 6px;
+  padding: 0;
+}
+.editor-dias .filtros {
+  margin-bottom: 6px;
+}
 .editor-bloco {
   border: 2px dashed var(--linha);
   border-radius: var(--raio-md);

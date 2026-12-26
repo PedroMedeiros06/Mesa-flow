@@ -71,6 +71,9 @@ type CancelData = z.output<typeof cancelOrderSchema>;
 /** Dia do pedido no fuso do restaurante (por enquanto todos em São Paulo). */
 const HOJE = sql<string>`(now() at time zone 'America/Sao_Paulo')::date`;
 
+/** Produto vendido hoje: sem dias marcados, ou com o dia de hoje entre eles. */
+const VENDE_HOJE = sql`(cardinality(${products.weekdays}) = 0 or extract(dow from ${HOJE})::int = any(${products.weekdays}))`;
+
 const naoEncontrado = () => new NotFoundException({ statusCode: 404, message: "Pedido não encontrado." });
 
 function invalido(path: string, message: string) {
@@ -114,7 +117,7 @@ export class OrdersService {
     const prods = await this.conn
       .select()
       .from(products)
-      .where(and(eq(products.companyId, companyId), eq(products.active, true)))
+      .where(and(eq(products.companyId, companyId), eq(products.active, true), VENDE_HOJE))
       .orderBy(asc(products.position), asc(products.name));
     const ids = prods.map((p) => p.id);
     const [addons, grupos, imgs, removiveis, obrigatorios] = ids.length
@@ -290,6 +293,7 @@ export class OrdersService {
           eq(products.companyId, companyId),
           inArray(products.id, productIds),
           eq(products.active, true),
+          VENDE_HOJE,
           eq(categories.active, true),
         ),
       );
@@ -300,7 +304,7 @@ export class OrdersService {
     const itens = [];
     for (const [i, item] of data.items.entries()) {
       const prod = prods.find((p) => p.id === item.productId);
-      if (!prod) throw invalido(`items.${i}.productId`, "Um produto do pedido não está mais à venda. Atualize o cardápio.");
+      if (!prod) throw invalido(`items.${i}.productId`, "Um produto do pedido não está à venda agora. Atualize o cardápio.");
       const escolhidos = item.addonIds.map((addonId) => {
         const a = addons.find((x) => x.id === addonId && x.productId === prod.id);
         if (!a) throw invalido(`items.${i}.addonIds`, `Um adicional de ${prod.name} não está mais disponível.`);

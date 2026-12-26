@@ -192,7 +192,7 @@ describe("pedidos", () => {
         .send({ categoryId: menu.categoryId, name: "Suco", priceCents: 800, active: false })
         .expect(200);
       const r3 = await como(caixaA).post("/api/orders").send(pedido([{ productId: suco, quantity: 1 }])).expect(400);
-      expect(r3.body.issues[0].message).toContain("não está mais à venda");
+      expect(r3.body.issues[0].message).toContain("não está à venda agora");
     });
 
     it("desconto exige permissão própria e o troco não pode faltar", async () => {
@@ -286,6 +286,29 @@ describe("pedidos", () => {
       await como(donoA).delete(`/api/catalog/products/${suco}`).expect(204);
       const lido = (await como(donoA).get(`/api/orders/${p.body.id}`).expect(200)).body as Order;
       expect(lido.items[0]).toMatchObject({ productId: null, name: "Suco", totalCents: 1600 });
+    });
+  });
+
+  describe("dias da semana", () => {
+    it("só vende e só mostra no dia marcado; sem dia marcado, vende sempre", async () => {
+      // No Brasil não há mais horário de verão: São Paulo é sempre UTC-3.
+      const hoje = new Date(Date.now() - 3 * 3_600_000).getUTCDay();
+      const outros = [0, 1, 2, 3, 4, 5, 6].filter((d) => d !== hoje);
+      const cat = (await como(donoA).get("/api/catalog")).body.categories[0].id;
+      const salvar = async (weekdays: number[]) =>
+        (await como(donoA).patch(`/api/catalog/products/${suco}`).send({ categoryId: cat, name: "Suco", priceCents: 800, weekdays }).expect(200)).body.weekdays;
+      const aparece = async () => JSON.stringify((await como(donoA).get("/api/orders/menu")).body).includes(suco);
+      const vender = () => como(caixaA).post("/api/orders").send(pedido([{ productId: suco, quantity: 1 }]));
+
+      expect(await salvar([...outros].reverse())).toEqual(outros);
+      expect(await aparece()).toBe(false);
+      expect((await vender().expect(400)).body.issues[0].path).toBe("items.0.productId");
+      expect(await salvar([hoje])).toEqual([hoje]);
+      expect(await aparece()).toBe(true);
+      await vender().expect(201);
+      expect(await salvar([0, 1, 2, 3, 4, 5, 6])).toEqual([]);
+      await vender().expect(201);
+      await como(donoA).patch(`/api/catalog/products/${suco}`).send({ categoryId: cat, name: "Suco", priceCents: 800, weekdays: [7] }).expect(400);
     });
   });
 

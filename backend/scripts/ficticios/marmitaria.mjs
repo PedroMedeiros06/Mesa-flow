@@ -14,21 +14,21 @@ const ingredientes = {
 };
 
 const BASE = { "Embalagem de marmita": 1, Arroz: 0.2, Feijão: [0.12, true], Salada: [0.05, true] };
-const GRANDE = ["Tamanho grande (900 g)", 700, "Arroz", 0.1];
-const casa = { addons: [GRANDE, ["Ovo frito", 250], ["Farofa extra", 300, "Farofa", 0.05], ["Batata frita", 600, "Batata frita", 0.15]] };
+const TAMANHO = ["Tamanho", 1, 1, [["Normal", 0], ["Grande (900 g)", 700, "Arroz", 0.1]]];
+const casa = { grupos: [TAMANHO], addons: [["Ovo frito", 250], ["Farofa extra", 300, "Farofa", 0.05], ["Batata frita", 600, "Batata frita", 0.15]] };
 
-// Um produto por dia da semana (domingo a sábado). Só o de hoje fica à venda. Aos domingos não abre: fica o de sábado.
+// Um produto por dia da semana (domingo a sábado). Só o de hoje aparece. Domingo não abre; as vendas de exemplo usam o de sábado.
 const DO_DIA = [null, "Virado à paulista", "Bife à rolê", "Feijoada completa", "Macarronada com frango", "Peixe à milanesa", "Feijoada completa"];
 const semanaDeHoje = () => new Date(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" })).getDay();
 const pratoDoDia = (semana) => DO_DIA[semana] ?? DO_DIA[6];
 
 const cardapio = {
   "Prato do dia": [
-    ["Virado à paulista", "Segunda: tutu, bisteca, couve, ovo e banana à milanesa. 700 g.", 2490, { "Embalagem de marmita": 1, "Virado à paulista (porção)": 1, Arroz: 0.2 }, casa],
-    ["Bife à rolê", "Terça: bife recheado com cenoura e bacon, purê e arroz. 700 g.", 2490, { "Embalagem de marmita": 1, "Bife à rolê (porção)": 1, Arroz: 0.2 }, casa],
-    ["Feijoada completa", "Quarta e sábado: com arroz, couve, farofa e laranja. 800 g.", 2990, { "Embalagem de marmita": 1, "Feijoada (porção)": 1, Arroz: 0.2, Farofa: [0.05, true] }, casa],
-    ["Macarronada com frango", "Quinta: espaguete ao sugo com frango assado. 700 g.", 2290, { "Embalagem de marmita": 1, "Macarronada (porção)": 1 }, casa],
-    ["Peixe à milanesa", "Sexta: filé empanado, arroz, purê e salada. 700 g.", 2690, { "Embalagem de marmita": 1, "Peixe à milanesa (porção)": 1, Arroz: 0.2, Salada: [0.05, true] }, casa],
+    ["Virado à paulista", "Tutu, bisteca, couve, ovo e banana à milanesa. 700 g.", 2490, { "Embalagem de marmita": 1, "Virado à paulista (porção)": 1, Arroz: 0.2 }, casa],
+    ["Bife à rolê", "Bife recheado com cenoura e bacon, purê e arroz. 700 g.", 2490, { "Embalagem de marmita": 1, "Bife à rolê (porção)": 1, Arroz: 0.2 }, casa],
+    ["Feijoada completa", "Com arroz, couve, farofa e laranja. 800 g.", 2990, { "Embalagem de marmita": 1, "Feijoada (porção)": 1, Arroz: 0.2, Farofa: [0.05, true] }, casa],
+    ["Macarronada com frango", "Espaguete ao sugo com frango assado. 700 g.", 2290, { "Embalagem de marmita": 1, "Macarronada (porção)": 1 }, casa],
+    ["Peixe à milanesa", "Filé empanado, arroz, purê e salada. 700 g.", 2690, { "Embalagem de marmita": 1, "Peixe à milanesa (porção)": 1, Arroz: 0.2, Salada: [0.05, true] }, casa],
   ],
   Marmitas: [
     ["Frango grelhado", "Filé de frango, arroz, feijão e salada. 600 g.", 2190, { ...BASE, "Frango grelhado (porção)": 1 }, { promo: 1990, ...casa }],
@@ -41,7 +41,8 @@ const cardapio = {
   ],
   "Monte a sua": [
     ["Monte a sua marmita", "Você escolhe a proteína e os acompanhamentos. Vai com arroz e feijão. 600 g.", 2290, { "Embalagem de marmita": 1, Arroz: 0.2, Feijão: [0.12, true] },
-      { addons: [GRANDE], grupos: [
+      { grupos: [
+        TAMANHO,
         ["Proteína", 1, 1, [
           ["Frango grelhado", 0, "Frango grelhado (porção)", 1], ["Carne de panela", 200, "Carne de panela (porção)", 1],
           ["Omelete", 0, "Omelete (porção)", 1], ["Lasanha", 300, "Lasanha (porção)", 1],
@@ -89,12 +90,12 @@ async function agora({ api, ing, prod, item, vender, avancar, online, para, sair
     await avancar((await vender(itens, { customerName: nome })).id, "entregue");
   }
   await avancar((await vender([item("Carne de panela", 1, sem("Feijão")), item("Refrigerante")], { customerName: "Gustavo", paymentMethod: "debito" })).id, "preparo");
-  await online("Luciana", "pix", [item(dia, 1, extra(dia, GRANDE[0]))], { notes: "Retiro às 12h15" });
+  await online("Luciana", "pix", [item(dia, 1, extra(dia, "Grande (900 g)"))], { notes: "Retiro às 12h15" });
   // Pedido de empresa: muitos itens, cada um de um jeito.
   await online("Sérgio", "credito", [
     item("Frango grelhado", 3), item("Frango grelhado", 2, sem("Salada")), item("Carne de panela", 2, extra("Carne de panela", "Ovo frito")), item(dia, 3), item("Refrigerante", 6),
   ], { ...para("Tatuapé", "Rua Tuiuti", "2100", { complement: "sala 54", reference: "deixar na portaria" }), notes: "Nota no nome da empresa" });
-  await online("Tatiane", "pix", [item("Monte a sua marmita", 1, extra("Monte a sua marmita", "Carne de panela", "Legumes", "Farofa"))], para("Mooca", "Rua da Mooca", "1500", { complement: "apto 32" }));
+  await online("Tatiane", "pix", [item("Monte a sua marmita", 1, extra("Monte a sua marmita", "Normal", "Carne de panela", "Legumes", "Farofa"))], para("Mooca", "Rua da Mooca", "1500", { complement: "apto 32" }));
   const pronto = await online("Eduardo", "dinheiro", [item(dia), item("Água mineral")], { receivedCents: 5000, ...para("Belém", "Rua Belém", "88") });
   await avancar(pronto.id, "pronto");
   for (const [nome, bairro, rua, numero, itens] of [
@@ -102,12 +103,13 @@ async function agora({ api, ing, prod, item, vender, avancar, online, para, sair
     ["Anderson", "Tatuapé", "Rua Apucarana", "745", [item("Estrogonofe de frango", 2), item("Pudim de leite", 2)]],
   ]) await sair((await online(nome, "pix", itens, para(bairro, rua, numero))).id);
 
-  // Troca do prato do dia, do jeito que o dono faz: um a um, desligando os outros dias.
+  // Cada prato do dia no seu dia da semana. Só agora: as vendas de exemplo passaram pela API, que recusaria os outros dias.
   const { categories } = await api("GET", "/catalog");
-  for (const p of categories.find((c) => c.name === "Prato do dia").products.filter((x) => x.name !== dia)) {
-    await api("PATCH", `/catalog/products/${p.id}`, {
-      categoryId: p.categoryId, name: p.name, description: p.description, priceCents: p.priceCents, promoPriceCents: p.promoPriceCents,
-      active: false, groups: p.groups, addons: p.addons.map(({ groupId, ...a }) => ({ ...a, group: groupId && p.groups.findIndex((g) => g.id === groupId) })),
+  for (const { id, images, groups, addons, ...p } of categories.find((c) => c.name === "Prato do dia").products) {
+    await api("PATCH", `/catalog/products/${id}`, {
+      ...p, groups, weekdays: DO_DIA.flatMap((nome, d) => (nome === p.name ? [d] : [])),
+      recipe: p.recipe.map(({ ingredientId, quantityMilli, removable }) => ({ ingredientId, quantityMilli, removable })),
+      addons: addons.map(({ groupId, ...a }) => ({ ...a, group: groupId && groups.findIndex((g) => g.id === groupId) })),
     });
   }
 }

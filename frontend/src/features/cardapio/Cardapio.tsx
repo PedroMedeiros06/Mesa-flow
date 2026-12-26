@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { formatMoney, type Catalog, type Category, type Product } from "@mesaflow/shared";
+import { formatMoney, WEEKDAY_LABELS, type Catalog, type Category, type Product } from "@mesaflow/shared";
 import { ApiErro } from "@/lib/http";
 import { Aviso, Botao, Comanda, CorteComanda, Etiqueta } from "@/ui/componentes";
 import { Icone } from "@/ui/Icone";
@@ -209,6 +209,7 @@ export function Cardapio() {
                               Fora de venda
                             </Etiqueta>
                           )}
+                          {p.weekdays.length > 0 && <span className="suave">Só {p.weekdays.map((d) => WEEKDAY_LABELS[d]).join(", ")}</span>}
                           {p.groups.length > 0 && (
                             <span className="suave">
                               {p.groups.length} {p.groups.length === 1 ? "escolha" : "escolhas"}

@@ -54,6 +54,15 @@ export const addonInputSchema = z
   })
   .refine((a) => (a.ingredientId === null) === (a.quantityMilli === null), { path: ["quantityMilli"], message: "Informe a quantidade" });
 
+/** Domingo a sábado, na ordem de Date.getDay(). */
+export const WEEKDAY_LABELS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"] as const;
+
+/** Dias em que o produto é vendido, em ordem e sem repetir. Vazio = todos (marcar os sete dá no mesmo). */
+const diasDaSemana = z
+  .array(z.number().int().min(0).max(6))
+  .transform((dias) => [...new Set(dias)].sort((a, b) => a - b))
+  .transform((dias) => (dias.length === 7 ? [] : dias));
+
 export const productInputSchema = z.object({
   categoryId: z.uuid("Escolha a categoria"),
   name: texto(80, "Informe o nome do produto"),
@@ -62,6 +71,7 @@ export const productInputSchema = z.object({
   // Preço promocional: quando preenchido, é o que vale na venda (precisa ser menor que o preço).
   promoPriceCents: precoCents.nullable().default(null),
   active: z.boolean().default(true),
+  weekdays: diasDaSemana.default([]),
   // A lista enviada substitui a anterior, na ordem em que veio.
   addons: z.array(addonInputSchema).max(MAX_ADDONS, `No máximo ${MAX_ADDONS} opções e adicionais`).default([]),
   groups: z.array(choiceGroupInputSchema).max(MAX_CHOICE_GROUPS, `No máximo ${MAX_CHOICE_GROUPS} escolhas`).default([]),
@@ -128,6 +138,7 @@ export const productSchema = z.object({
   priceCents: z.number().int(),
   promoPriceCents: z.number().int().nullable(),
   active: z.boolean(),
+  weekdays: z.array(z.number().int()),
   addons: z.array(addonSchema),
   groups: z.array(choiceGroupSchema),
   images: z.array(productImageSchema),

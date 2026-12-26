@@ -204,13 +204,13 @@ export function Loja() {
       return novas;
     });
 
-  /** Lê o cardápio de novo e refaz a sacola com os preços de agora. Devolve o nome do que esgotou ou saiu de venda. */
+  /** Lê o cardápio de novo e refaz a sacola com os preços de agora. Devolve o que dizer ao cliente sobre o que saiu. */
   async function recarregar() {
     const agora = await apiLoja.abrir(codigo);
     setLoja(agora);
-    const { novas, sairam } = atualizarCarrinho(linhas, agora.menu);
+    const { novas, avisos } = atualizarCarrinho(linhas, agora.menu);
     mudar(() => novas);
-    return sairam;
+    return { avisos, vazia: novas.length === 0 };
   }
 
   function porNoCarrinho(nova: NovaLinha) {

@@ -46,13 +46,30 @@ export function lerCarrinho(codigo: string, menu: SellableMenu): LinhaCarrinho[]
   return Array.isArray(dados) ? remontar(dados as LinhaGuardada[], menu) : [];
 }
 
-/** O carrinho da tela com o cardápio de agora: preços novos, e some o que saiu de venda ou esgotou. */
-export function atualizarCarrinho(linhas: LinhaCarrinho[], menu: SellableMenu): { novas: LinhaCarrinho[]; sairam: string[] } {
+/** "Carne", "Carne e Farofa", "Carne, Farofa e Ovo" */
+const juntar = (nomes: string[]) => (nomes.length > 1 ? `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}` : (nomes[0] ?? ""));
+const acabou = (nomes: string[]) => `${juntar(nomes)} ${nomes.length === 1 ? "acabou" : "acabaram"}`;
+
+/**
+ * O carrinho da tela com o cardápio de agora: preços novos, e some o que saiu de venda ou esgotou.
+ * Os avisos dizem o que saiu. Nada some calado: o cliente pediria de novo sem perceber que falta algo.
+ */
+export function atualizarCarrinho(linhas: LinhaCarrinho[], menu: SellableMenu): { novas: LinhaCarrinho[]; avisos: string[] } {
   const novas = remontar(linhas.map(paraGuardar), menu);
-  // remontar dá a cada linha a chave da posição de origem: serve para saber quais não voltaram.
-  const ficaram = new Set(novas.map((l) => l.chave));
-  const sairam = linhas.filter((_, i) => !ficaram.has(`g${i}`)).map((l) => l.produto.name);
-  return { novas, sairam: [...new Set(sairam)] };
+  const produtos = menu.categories.flatMap((c) => c.products);
+  const esgotados = new Set<string>();
+  const avisos = new Set<string>();
+  for (const [i, { produto, addonIds }] of linhas.entries()) {
+    // remontar dá a cada linha a chave da posição de origem.
+    const nova = novas.find((l) => l.chave === `g${i}`);
+    const agora = produtos.find((p) => p.id === produto.id);
+    const perdidas = produto.addons.filter((a) => addonIds.includes(a.id) && !agora?.addons.some((x) => x.id === a.id && !x.soldOut)).map((a) => a.name);
+    if (!agora || agora.soldOut) esgotados.add(produto.name);
+    else if (nova && perdidas.length) avisos.add(`${acabou(perdidas)} e ${perdidas.length === 1 ? "saiu" : "saíram"} de ${produto.name}.`);
+    else if (!nova) avisos.add(perdidas.length ? `${acabou(perdidas)}, e ${produto.name} saiu da sacola. Adicione de novo com outra opção.` : `${produto.name} mudou e saiu da sacola. Adicione de novo.`);
+  }
+  if (esgotados.size) avisos.add(`${acabou([...esgotados])} e ${esgotados.size === 1 ? "saiu" : "saíram"} da sacola.`);
+  return { novas, avisos: [...avisos] };
 }
 
 function remontar(dados: LinhaGuardada[], menu: SellableMenu): LinhaCarrinho[] {
