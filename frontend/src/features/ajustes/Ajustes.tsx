@@ -4,14 +4,15 @@ import { companySettingsInputSchema, companySettingsSchema, type CompanySettings
 import { ApiErro } from "@/lib/http";
 import { sessao } from "@/lib/sessao";
 import { useSessao } from "@/lib/useSessao";
-import { Aviso, Botao, Campo, Comanda } from "@/ui/componentes";
+import { Aviso, Botao, Campo, Comanda, Marcador } from "@/ui/componentes";
 import { errosPorCampo, type ErrosCampos } from "../acesso/erros";
 import { Entrega } from "../entrega/Entrega";
 import { temModulo } from "../painel/menu";
+import { Horarios } from "./Horarios";
 import { SeuPlano } from "./SeuPlano";
 import "./ajustes.css";
 
-type CampoAjuste = "name" | "legalName" | "document" | "whatsapp" | "serviceFeeBps";
+type CampoAjuste = "name" | "legalName" | "document" | "whatsapp" | "serviceFeeBps" | "usesTables";
 
 const corpo = (dados: unknown): RequestInit => ({
   method: "PUT",
@@ -52,9 +53,10 @@ function taxaEmBps(texto: string): number | null {
 export function Ajustes() {
   const perfil = useSessao("membro")?.profile;
   const [parametros] = useSearchParams();
-  // O pedido com entrega vem do cardápio online: sem ele no plano, não há o que configurar.
-  const comEntrega = !!perfil && temModulo(perfil, "storefront");
-  const naEntrega = comEntrega && parametros.get("aba") === "entrega";
+  // O pedido com entrega e o horário vêm do cardápio online: sem ele no plano, não há o que configurar.
+  const comCardapio = !!perfil && temModulo(perfil, "storefront");
+  const pedida = parametros.get("aba");
+  const aba = comCardapio && (pedida === "entrega" || pedida === "horarios") ? pedida : null;
 
   return (
     <>
@@ -67,25 +69,33 @@ export function Ajustes() {
         </div>
       </div>
 
-      {comEntrega && (
+      {comCardapio && (
         <nav className="abas" aria-label="Partes dos ajustes">
-          <Link to="/app/ajustes" replace aria-current={naEntrega ? undefined : "page"}>
+          <Link to="/app/ajustes" replace aria-current={aba ? undefined : "page"}>
             Restaurante
           </Link>
-          <Link to="/app/ajustes?aba=entrega" replace aria-current={naEntrega ? "page" : undefined}>
+          <Link to="/app/ajustes?aba=horarios" replace aria-current={aba === "horarios" ? "page" : undefined}>
+            Horários
+          </Link>
+          <Link to="/app/ajustes?aba=entrega" replace aria-current={aba === "entrega" ? "page" : undefined}>
             Entrega
           </Link>
         </nav>
       )}
 
-      {/* As duas ficam montadas: trocar de aba não apaga o que a pessoa digitou e ainda não salvou. */}
-      <div hidden={naEntrega}>
+      {/* Todas ficam montadas: trocar de aba não apaga o que a pessoa digitou e ainda não salvou. */}
+      <div hidden={aba !== null}>
         <DadosRestaurante />
       </div>
-      {comEntrega && (
-        <div hidden={!naEntrega}>
-          <Entrega />
-        </div>
+      {comCardapio && (
+        <>
+          <div hidden={aba !== "horarios"}>
+            <Horarios />
+          </div>
+          <div hidden={aba !== "entrega"}>
+            <Entrega />
+          </div>
+        </>
       )}
     </>
   );
@@ -93,6 +103,9 @@ export function Ajustes() {
 
 /** Aba Restaurante: nome, WhatsApp do cardápio online, documento, plano e taxa de serviço. */
 function DadosRestaurante() {
+  // Sem mesas no plano, não há o que ligar.
+  const planoComMesas = useSessao("membro")?.profile.company.modules.tabs ?? true;
+  const [mesas, setMesas] = useState(true);
   const [atual, setAtual] = useState<CompanySettings | null>(null);
   const [nome, setNome] = useState("");
   const [razao, setRazao] = useState("");
@@ -110,6 +123,7 @@ function DadosRestaurante() {
     setRazao(c.legalName ?? "");
     setDocumento(mascaraDocumento(c.document ?? ""));
     setWhatsapp(mascaraTelefone(c.whatsapp ?? ""));
+    setMesas(c.usesTables);
     setTaxa((c.serviceFeeBps / 100).toLocaleString("pt-BR"));
   }
 
@@ -129,7 +143,7 @@ function DadosRestaurante() {
       setErros({ serviceFeeBps: "Use um número como 10 ou 12,5" });
       return;
     }
-    const dados = { name: nome, legalName: razao, document: documento, whatsapp, serviceFeeBps: bps };
+    const dados = { name: nome, legalName: razao, document: documento, whatsapp, serviceFeeBps: bps, usesTables: mesas };
     const valido = companySettingsInputSchema.safeParse(dados);
     if (!valido.success) {
       setErros(errosPorCampo<CampoAjuste>(valido.error.issues.map((i) => ({ path: i.path.join("."), message: i.message }))));
@@ -196,9 +210,16 @@ function DadosRestaurante() {
 
           <SeuPlano />
 
-          <Comanda como="section" aria-label="Taxa de serviço">
-            <h2>Taxa de serviço</h2>
-            <Campo
+          {planoComMesas && <Comanda como="section" aria-label="Mesas">
+            <h2>Mesas</h2>
+            <Marcador
+              rotulo="Atendo em mesas"
+              ajuda="Desligue se você só trabalha com balcão, retirada ou entrega: a tela Mesas sai do menu. Nada é apagado."
+              checked={mesas}
+              onChange={(e) => setMesas(e.target.checked)}
+            />
+            {erros.usesTables && <span className="campo-erro">{erros.usesTables}</span>}
+            {mesas && <Campo
               rotulo="Taxa de serviço (%)"
               inputMode="decimal"
               placeholder="10"
@@ -206,8 +227,8 @@ function DadosRestaurante() {
               onChange={(e) => setTaxa(e.target.value)}
               erro={erros.serviceFeeBps}
               ajuda="Toda mesa nova abre com esta taxa (de 0 a 20%). Na hora de fechar, dá para tirar a taxa daquela mesa. Mudar aqui não mexe nas mesas já abertas."
-            />
-          </Comanda>
+            />}
+          </Comanda>}
 
           <div className="ajustes-acoes">
             {salvo && (

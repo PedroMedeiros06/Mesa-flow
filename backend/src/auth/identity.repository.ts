@@ -97,6 +97,7 @@ export class DrizzleIdentityRepository extends IdentityRepository {
           name: company.name,
           serviceFeeBps: company.serviceFeeBps,
           modules,
+          usesTables: company.usesTables,
           trialEndsAt: teste ? company.trialEndsAt!.toISOString() : null,
         },
       },

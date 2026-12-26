@@ -1,0 +1,2 @@
+ALTER TABLE "app"."companies" ADD COLUMN "opening_hours" jsonb DEFAULT '[]'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "app"."companies" ADD COLUMN "uses_tables" boolean DEFAULT true NOT NULL;

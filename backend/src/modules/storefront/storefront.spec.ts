@@ -30,6 +30,7 @@ describe("vitrine", () => {
   const comDono = {
     get: (url: string) => http().get(url).set("Authorization", `Bearer ${dono}`),
     post: (url: string) => http().post(url).set("Authorization", `Bearer ${dono}`),
+    put: (url: string) => http().put(url).set("Authorization", `Bearer ${dono}`),
   };
   // Cada teste usa um IP diferente para o limite de pedidos não vazar entre testes.
   let ip = 0;
@@ -277,6 +278,31 @@ describe("vitrine", () => {
       await cancelar(b).expect(409);
       expect((await acompanhar(b)).delivery?.address).toBeNull();
     });
+  });
+
+  it("fechado: mostra o cardápio e recusa o pedido novo; repetir um que já entrou devolve ele", async () => {
+    // Turnos relativos a agora, para o teste valer a qualquer hora (São Paulo = UTC-3).
+    const turno = (daqui: number, dura: number) => {
+      const t = new Date(Date.now() - 3 * 3_600_000 + daqui * 60_000);
+      const open = t.getUTCHours() * 60 + t.getUTCMinutes();
+      return { day: t.getUTCDay(), open, close: (open + dura) % 1440 };
+    };
+    const salvar = (hours: object[]) => comDono.put("/api/company/hours").send({ hours }).expect(200);
+    const corpo = { clientRequestId: randomUUID(), customerName: "Bia", customerPhone: "11988887777", paymentMethod: "pix", items: [{ productId: lasanha, quantity: 1 }] };
+    const pedir = (extra = {}) => http().post(`/api/storefront/${codigo}/orders`).set("X-Forwarded-For", `10.9.0.${ip}`).send({ ...corpo, ...extra });
+
+    await salvar([turno(-60, 120)]);
+    const { id } = (await pedir().expect(201)).body;
+    await salvar([turno(120, 60)]);
+    const loja = storefrontSchema.parse((await http().get(`/api/storefront/${codigo}`).expect(200)).body);
+    expect(loja.hours).toHaveLength(1);
+    expect(loja.menu.categories).toHaveLength(1);
+    const r = await pedir({ clientRequestId: randomUUID() }).expect(409);
+    expect(r.body.message).toContain("Fechado, abre");
+    expect(r.body.issues[0].path).toBe("hours");
+    expect((await pedir()).body.id).toBe(id);
+    // O balcão não depende do horário.
+    await comDono.post("/api/orders").send({ clientRequestId: randomUUID(), paymentMethod: "pix", items: corpo.items }).expect(201);
   });
 
   it("sem estoque avisa o cliente sem mostrar saldo", async () => {

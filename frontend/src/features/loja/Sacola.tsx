@@ -38,6 +38,7 @@ export function Sacola({
   aoFechar,
   aoRecarregar,
   aoPedir,
+  fechado,
 }: {
   aberta: boolean;
   codigo: string;
@@ -48,6 +49,8 @@ export function Sacola({
   /** Um preço, a taxa ou um produto mudou no meio do pedido: lê o cardápio de novo e diz o que saiu da sacola. */
   aoRecarregar: () => Promise<{ avisos: string[]; vazia: boolean }>;
   aoPedir: (id: string) => void;
+  /** "Fechado, abre às 11h". null = recebendo pedidos. */
+  fechado: string | null;
 }) {
   const id = useId();
   const janela = useRef<HTMLDialogElement>(null);
@@ -98,7 +101,7 @@ export function Sacola({
 
   async function pedir(e: FormEvent) {
     e.preventDefault();
-    if (enviando) return;
+    if (enviando || fechado) return;
     const { bairro: _, cepErrado, ...onde } = endereco;
     const trocoCents = troco.trim() ? parseMoney(troco) : null;
     const dados = storefrontOrderInputSchema.safeParse({
@@ -357,7 +360,7 @@ export function Sacola({
           </footer>
         ) : (
           <footer className="sacola-pe">
-            {erro && <Aviso>{erro}</Aviso>}
+            {erro && !fechado && <Aviso>{erro}</Aviso>}
             <dl className="totais">
               {etapa === "dados" && modo === "entrega" && (
                 <>
@@ -376,7 +379,9 @@ export function Sacola({
                 <dd className="numeral">{formatMoney(etapa === "itens" ? totais.subtotalCents : totais.totalCents)}</dd>
               </div>
             </dl>
-            {etapa === "itens" ? (
+            {fechado ? (
+              <Aviso tom="info">{fechado}. A sacola fica guardada neste aparelho.</Aviso>
+            ) : etapa === "itens" ? (
               <Botao key="continuar" largo onClick={() => irPara("dados")}>
                 Continuar
               </Botao>

@@ -120,6 +120,13 @@
       "when": 1798255110934,
       "tag": "0016_sabores_repetidos",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798256632540,
+      "tag": "0017_horario_e_mesas",
+      "breakpoints": true
     }
   ]
 }

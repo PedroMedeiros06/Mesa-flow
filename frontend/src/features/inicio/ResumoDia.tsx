@@ -3,6 +3,8 @@ import { Link } from "react-router";
 import { formatMoney, type DashboardSummary } from "@mesaflow/shared";
 import { ApiErro } from "@/lib/http";
 import { Aviso, Comanda } from "@/ui/componentes";
+import { useSessao } from "@/lib/useSessao";
+import { temModulo } from "../painel/menu";
 import { resumoDoDia } from "./api";
 import "./inicio.css";
 
@@ -21,6 +23,8 @@ const diaLongo = (iso: string) =>
 
 /** Resumo do dia na tela Início, para quem tem "Ver faturamento e relatórios". */
 export function ResumoDia() {
+  const perfil = useSessao("membro")?.profile;
+  const comMesas = !perfil || temModulo(perfil, "tabs");
   const [r, setR] = useState<DashboardSummary | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -43,7 +47,8 @@ export function ResumoDia() {
   if (!r) return <p className="suave">Somando o dia...</p>;
 
   const origens = [
-    ["Mesas", r.byOrigin.mesa],
+    // Quem desligou as mesas no meio do dia ainda vê o que elas venderam.
+    ...(comMesas || r.byOrigin.mesa.count > 0 ? [["Mesas", r.byOrigin.mesa] as const] : []),
     ["Balcão", r.byOrigin.balcao],
     ["Cardápio online", r.byOrigin.vitrine],
   ] as const;
@@ -59,13 +64,15 @@ export function ResumoDia() {
             {r.salesCount > 0 && `, ticket médio ${formatMoney(r.averageTicketCents)}`}
           </span>
         </Comanda>
-        <Comanda>
-          <span className="suave">Mesas abertas agora</span>
-          <strong className="numeral">{r.openTabs.count}</strong>
-          <span className="suave">
-            {r.openTabs.count > 0 ? `${formatMoney(r.openTabs.totalCents)} em consumo` : "Nenhuma mesa aberta"}
-          </span>
-        </Comanda>
+        {comMesas && (
+          <Comanda>
+            <span className="suave">Mesas abertas agora</span>
+            <strong className="numeral">{r.openTabs.count}</strong>
+            <span className="suave">
+              {r.openTabs.count > 0 ? `${formatMoney(r.openTabs.totalCents)} em consumo` : "Nenhuma mesa aberta"}
+            </span>
+          </Comanda>
+        )}
         <Comanda>
           <span className="suave">Na fila da cozinha</span>
           <strong className="numeral">{r.kitchenQueue}</strong>
@@ -89,7 +96,7 @@ export function ResumoDia() {
             ))}
           </dl>
           <p className="suave resumo-nota">
-            Taxa de serviço {formatMoney(r.serviceFeeCents)}.
+            {(comMesas || r.serviceFeeCents > 0) && `Taxa de serviço ${formatMoney(r.serviceFeeCents)}.`}
             {r.deliveryFeeCents > 0 && ` Taxas de entrega ${formatMoney(r.deliveryFeeCents)}.`} Descontos {formatMoney(r.discountCents)}.
             {r.cancelled.count > 0 &&
               ` ${r.cancelled.count} ${r.cancelled.count === 1 ? "pedido cancelado" : "pedidos cancelados"} (${formatMoney(r.cancelled.totalCents)}).`}

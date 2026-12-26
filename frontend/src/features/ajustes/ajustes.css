@@ -52,3 +52,45 @@
   color: var(--brasa-texto);
   font-weight: 700;
 }
+
+/* Horários */
+.horarios {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.horarios > li {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: 8px 16px;
+  align-items: start;
+  padding: 12px 0;
+  border-top: 2px dashed var(--linha);
+}
+.horarios > li > :not(:first-child) {
+  grid-column: 2;
+}
+.turno {
+  display: grid;
+  grid-template-columns: minmax(0, 150px) minmax(0, 150px) 40px;
+  gap: 4px 10px;
+  align-items: end;
+}
+.turno .campo-ajuda,
+.turno .campo-erro {
+  grid-column: 1 / -1;
+}
+.horarios-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+@media (max-width: 560px) {
+  .horarios > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .horarios > li > :not(:first-child) {
+    grid-column: 1;
+  }
+}

@@ -87,7 +87,7 @@ export async function montar(db, storage, nomeModelo, codigo, log = console.log)
       .update(s.companies)
       .set({
         legalName: null, document: null, whatsapp: null, addressComplement: null, ...modelo.empresa,
-        status: "active", blockedReason: null, trialEndsAt: null, trialPlanId: null, deliveryEnabled: true,
+        status: "active", blockedReason: null, trialEndsAt: null, trialPlanId: null, deliveryEnabled: true, openingHours: [], usesTables: true,
       })
       .where(eq(s.companies.id, R));
     await tx.update(s.members).set({ name: modelo.dono }).where(eq(s.members.id, dono.id));
@@ -268,6 +268,8 @@ export async function montar(db, storage, nomeModelo, codigo, log = console.log)
     for (const [n, [, saldo]] of Object.entries(modelo.ingredientes)) {
       await api("POST", `/stock/ingredients/${ing[n]}/movements`, { kind: "contagem", quantityMilli: Math.round(saldo * 1000), reason: "Contagem do dia" });
     }
+    // Por último: com o restaurante fechado, a API recusaria os pedidos online de exemplo.
+    await db.update(s.companies).set({ openingHours: modelo.turnos ?? [], usesTables: modelo.usaMesas ?? true }).where(eq(s.companies.id, R));
     log("Mesas, cozinha e estoque prontos.");
   } finally {
     await app.close();

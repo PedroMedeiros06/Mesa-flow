@@ -64,6 +64,14 @@ export function RequerPermissao({
 }) {
   const atual = useSessao("membro");
   if (!atual) return null;
+  if (modulo === "tabs" && !atual.profile.company.usesTables) {
+    return (
+      <div className="vazio">
+        <h1 style={{ fontSize: "var(--t-3xl)", fontWeight: 800 }}>Mesas desligadas</h1>
+        <p className="suave">O restaurante não atende em mesas. O dono pode ligar em Ajustes.</p>
+      </div>
+    );
+  }
   if (!temModulo(atual.profile, modulo)) {
     return (
       <div className="vazio">

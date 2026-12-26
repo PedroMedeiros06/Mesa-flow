@@ -745,3 +745,7 @@
   font-weight: 800;
   box-shadow: var(--sombra);
 }
+.vit-horario {
+  margin-top: 14px;
+  font-weight: 700;
+}

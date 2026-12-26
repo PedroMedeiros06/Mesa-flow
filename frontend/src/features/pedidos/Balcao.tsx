@@ -16,6 +16,7 @@ import { useSessao } from "@/lib/useSessao";
 import { Aviso, Botao, Campo, Comanda, CorteComanda } from "@/ui/componentes";
 import { Icone } from "@/ui/Icone";
 import { apiMesas } from "../mesas/api";
+import { temModulo } from "../painel/menu";
 import { apiPedidos } from "./api";
 import { CardapioVenda } from "./CardapioVenda";
 import { adicionar, paraPedido, totalLinha, type LinhaCarrinho, type NovaLinha } from "./carrinho";
@@ -27,7 +28,7 @@ export function Balcao() {
   const atual = useSessao("membro");
   const podeDesconto = !!atual && can(atual.profile.member.role, atual.profile.member.permissions, "orders.discount");
   const podeMesa =
-    !!atual && atual.profile.company.modules.tabs && can(atual.profile.member.role, atual.profile.member.permissions, "tabs.open");
+    !!atual && temModulo(atual.profile, "tabs") && can(atual.profile.member.role, atual.profile.member.permissions, "tabs.open");
 
   // Destino do pedido: pago aqui no balcão ou lançado na conta de uma mesa (paga ao fechar a mesa).
   const [destino, setDestino] = useState<"balcao" | "mesa">("balcao");

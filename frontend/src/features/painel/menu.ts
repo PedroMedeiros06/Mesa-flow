@@ -26,8 +26,9 @@ export const MENU_PAINEL: ItemMenu[] = [
   { id: "ajustes", nome: "Ajustes", icone: "ajustes", caminho: "/app/ajustes", permissao: "company.manage", etapa: 11 },
 ];
 
-/** O plano do restaurante inclui o recurso? (sessão antiga sem o campo = tudo liberado) */
+/** O plano do restaurante inclui o recurso, e o dono o usa? (sessão antiga sem o campo = tudo liberado) */
 export function temModulo(perfil: MemberProfile, modulo?: PlanModule): boolean {
+  if (modulo === "tabs" && !perfil.company.usesTables) return false;
   return !modulo || perfil.company.modules[modulo];
 }
 

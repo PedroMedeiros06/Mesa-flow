@@ -16,7 +16,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import type { DeliveryAddress, MemberRole, MovementKind, OrderOrigin, OrderStatus, PaymentMethod, TabStatus, Unit } from "@mesaflow/shared";
+import type { DeliveryAddress, MemberRole, MovementKind, OrderOrigin, OrderStatus, PaymentMethod, Shift, TabStatus, Unit } from "@mesaflow/shared";
 
 // O drizzle-kit carrega este arquivo em CommonJS e não enxerga valores do @mesaflow/shared (ESM).
 // Por isso os papéis são repetidos aqui, e o tipo abaixo quebra a compilação se divergirem.
@@ -102,6 +102,10 @@ export const companies = app
       trialPlanId: uuid("trial_plan_id").references((): AnyPgColumn => plans.id, { onDelete: "set null" }),
       // O dono quer trabalhar com entrega. Só vale com pelo menos um bairro em delivery_areas.
       deliveryEnabled: boolean("delivery_enabled").notNull().default(true),
+      // Turnos em que o cardápio online recebe pedidos. Vazio = a qualquer hora.
+      openingHours: jsonb("opening_hours").$type<Shift[]>().notNull().default([]),
+      // Atende em mesas. Desligado, o painel esconde Mesas; nada é apagado.
+      usesTables: boolean("uses_tables").notNull().default(true),
       ...timestamps,
     },
     (t) => [

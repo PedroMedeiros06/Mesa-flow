@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Put, UseGuards } from "@nestjs/common";
-import { companySettingsInputSchema, type MemberProfile } from "@mesaflow/shared";
+import { companySettingsInputSchema, openingHoursInputSchema, type MemberProfile } from "@mesaflow/shared";
 import type { z } from "zod";
 import { CurrentMember, RequirePermission } from "../../auth/auth-context.js";
 import { MemberGuard } from "../../auth/guards.js";
@@ -33,5 +33,14 @@ export class CompaniesController {
     @Body(new ZodValidationPipe(companySettingsInputSchema)) body: z.output<typeof companySettingsInputSchema>,
   ) {
     return this.companies.update(m.company.id, body);
+  }
+
+  /** Horário do cardápio online: a lista enviada substitui a anterior. */
+  @Put("hours")
+  hours(
+    @CurrentMember() m: MemberProfile,
+    @Body(new ZodValidationPipe(openingHoursInputSchema)) body: z.output<typeof openingHoursInputSchema>,
+  ) {
+    return this.companies.setHours(m.company.id, body.hours);
   }
 }

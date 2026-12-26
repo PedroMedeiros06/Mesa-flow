@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { formatMoney, type SellableProduct, type Storefront } from "@mesaflow/shared";
+import { formatMoney, type SellableProduct, type Storefront, openingAt } from "@mesaflow/shared";
 import { linkMapa, linkWhatsapp } from "@/lib/contato";
 import { ApiErro } from "@/lib/http";
 import { Aviso, Etiqueta, Marca } from "@/ui/componentes";
@@ -197,6 +197,13 @@ export function Loja() {
     };
   }, [codigo]);
 
+  // A página fica aberta no celular: o aviso muda sozinho quando abre ou fecha.
+  const [agora, setAgora] = useState(() => new Date());
+  useEffect(() => {
+    const id = window.setInterval(() => setAgora(new Date()), 20_000);
+    return () => window.clearInterval(id);
+  }, []);
+
   const mudar = (f: (l: LinhaCarrinho[]) => LinhaCarrinho[]) =>
     setLinhas((atual) => {
       const novas = f(atual);
@@ -234,6 +241,7 @@ export function Loja() {
     );
   }
 
+  const horario = openingAt(loja.hours, agora);
   const total = linhas.reduce((s, l) => s + totalLinha(l), 0);
   const qtd = linhas.reduce((s, l) => s + l.quantidade, 0);
   const cats = loja.menu.categories;
@@ -284,6 +292,19 @@ export function Loja() {
           )}
         </div>
       )}
+
+      <div className="vit-largura" role="status">
+        {!horario.open ? (
+          <p className="vit-retirada">
+            <Icone nome="relogio" tamanho={20} />
+            <span>
+              {horario.label}. <span className="suave">Dá para ver o cardápio e deixar a sacola pronta.</span>
+            </span>
+          </p>
+        ) : (
+          horario.label && <p className="vit-horario suave">{horario.label}</p>
+        )}
+      </div>
 
       <div className="vit-largura">
         {loja.deliveryAreas.length > 0 ? (
@@ -390,6 +411,7 @@ export function Loja() {
         aoMudar={mudar}
         aoFechar={() => setSacolaAberta(false)}
         aoRecarregar={recarregar}
+        fechado={horario.open ? null : horario.label}
         aoPedir={(id) => {
           guardarCarrinho(codigo, []);
           guardarUltimoPedido(codigo, id);

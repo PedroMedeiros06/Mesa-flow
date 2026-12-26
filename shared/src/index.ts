@@ -6,6 +6,7 @@ export * from "./company.js";
 export * from "./dashboard.js";
 export * from "./delivery.js";
 export * from "./health.js";
+export * from "./hours.js";
 export * from "./members.js";
 export * from "./money.js";
 export * from "./orders.js";

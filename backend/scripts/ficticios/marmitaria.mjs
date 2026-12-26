@@ -133,6 +133,9 @@ export default {
   // Vendas por dia da semana (domingo a sábado), só no almoço: 10h45 às 14h30. Domingo não abre.
   porDia: [0, 14, 12, 16, 12, 13, 10],
   horario: [645, 870],
+  // O mesmo no cardápio online, de segunda a sábado.
+  turnos: [1, 2, 3, 4, 5, 6].map((day) => ({ day, open: 645, close: 870 })),
+  usaMesas: false,
   combos,
   agora,
 };

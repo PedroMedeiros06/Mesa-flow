@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { choiceGroupSchema } from "./catalog.js";
 import { deliveryAddressSchema, deliveryAreaSchema, deliveryInputSchema } from "./delivery.js";
+import { shiftSchema } from "./hours.js";
 import { MAX_CENTS } from "./money.js";
 
 // Pedidos de balcão (e, nas próximas etapas, da vitrine e das mesas).
@@ -269,6 +270,8 @@ export const storefrontSchema = z.object({
     address: z.string().nullable().default(null),
   }),
   menu: sellableMenuSchema,
+  /** Horário de funcionamento. Vazio = recebe pedidos a qualquer hora. */
+  hours: z.array(shiftSchema).default([]),
   /** Bairros em que dá para pedir entrega, com a taxa. Vazio = só retirada no local. */
   deliveryAreas: z.array(deliveryAreaSchema).default([]),
   /** Ids dos produtos mais pedidos, do mais vendido para o menos. */

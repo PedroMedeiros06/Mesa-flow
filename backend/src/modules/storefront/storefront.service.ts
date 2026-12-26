@@ -1,6 +1,6 @@
 import { ConflictException, HttpException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { and, eq } from "drizzle-orm";
-import { ACTIVE_STATUSES, type Order, type PublicOrder, type Storefront, type storefrontOrderInputSchema } from "@mesaflow/shared";
+import { ACTIVE_STATUSES, openingAt, type Order, type PublicOrder, type Storefront, type storefrontOrderInputSchema } from "@mesaflow/shared";
 import type { z } from "zod";
 import { DB, type Database } from "../../db/database.module.js";
 import { companies } from "../../db/schema.js";
@@ -42,7 +42,7 @@ export class StorefrontService {
   /** Restaurante ativo pelo código; bloqueado ou inexistente dá a mesma resposta (não revela o motivo). */
   private async loja(code: string) {
     const [loja] = await this.conn
-      .select({ id: companies.id, code: companies.code, name: companies.name, whatsapp: companies.whatsapp })
+      .select({ id: companies.id, code: companies.code, name: companies.name, whatsapp: companies.whatsapp, hours: companies.openingHours })
       .from(companies)
       .where(and(eq(companies.code, code), eq(companies.status, "active")));
     // Plano sem cardápio online: a vitrine fica fora do ar, com a mesma resposta de restaurante bloqueado.
@@ -51,7 +51,7 @@ export class StorefrontService {
   }
 
   async show(code: string): Promise<Storefront> {
-    const { id, ...company } = await this.loja(code);
+    const { id, hours, ...company } = await this.loja(code);
     const [menu, featured, deliveryAreas, [endereco]] = await Promise.all([
       this.orders.menu(id),
       this.orders.maisPedidos(id, MAIS_PEDIDOS),
@@ -67,11 +67,11 @@ export class StorefrontService {
         .from(companies)
         .where(eq(companies.id, id)),
     ]);
-    return { company: { ...company, address: endereco ? enderecoEmLinha(endereco) : null }, menu, featured, deliveryAreas };
+    return { company: { ...company, address: endereco ? enderecoEmLinha(endereco) : null }, menu, hours, featured, deliveryAreas };
   }
 
   async order(code: string, data: PedidoVitrine): Promise<{ order: PublicOrder; created: boolean }> {
-    const { id: companyId, ...company } = await this.loja(code);
+    const { id: companyId, hours, ...company } = await this.loja(code);
     const { delivery, ...pedido } = data;
     try {
       const { order, created } = await this.orders.registrar(companyId, null, {
@@ -79,6 +79,12 @@ export class StorefrontService {
         origin: "vitrine",
         discount: null,
         delivery: delivery ? (tx) => this.entrega.forOrder(tx, companyId, delivery) : undefined,
+      }, async () => {
+        // Aqui, e não antes: repetir um pedido que já entrou devolve o pedido, mesmo que tenha fechado nesse meio tempo.
+        const agora = openingAt(hours, new Date());
+        if (agora.open) return;
+        const message = `${agora.label}. Sua sacola fica guardada neste aparelho.`;
+        throw new ConflictException({ statusCode: 409, message, issues: [{ path: "hours", message }] });
       });
       return { order: publico(order, company), created };
     } catch (erro) {
@@ -94,7 +100,7 @@ export class StorefrontService {
   }
 
   async track(code: string, id: string): Promise<PublicOrder> {
-    const { id: companyId, ...company } = await this.loja(code);
+    const { id: companyId, hours: _, ...company } = await this.loja(code);
     const order = await this.orders.find(companyId, id);
     if (!order) throw new NotFoundException({ statusCode: 404, message: "Pedido não encontrado." });
     return publico(order, company);

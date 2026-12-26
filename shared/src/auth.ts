@@ -59,6 +59,8 @@ export const memberProfileSchema = z.object({
     // Recursos do plano. O default (tudo liberado) cobre sessões salvas antes deste campo existir;
     // quem decide de verdade é o servidor.
     modules: z.object({ tabs: z.boolean(), stock: z.boolean(), storefront: z.boolean() }).default({ tabs: true, stock: true, storefront: true }),
+    // Atende em mesas (escolha do dono em Ajustes, separada do que o plano libera).
+    usesTables: z.boolean().default(true),
     // Fim do teste grátis (ISO). null = sem teste em andamento (tem plano ou nunca teve teste).
     trialEndsAt: z.string().nullable().default(null),
   }),

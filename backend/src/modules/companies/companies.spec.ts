@@ -73,6 +73,8 @@ describe("Ajustes do restaurante", () => {
       // DDD 55 (RS) continua: só o 55 do país sai.
       whatsapp: "55999998888",
       serviceFeeBps: 1000,
+      usesTables: true,
+      hours: [],
     });
     const loja = await http().get(`/api/storefront/${codigo}`).expect(200);
     expect(loja.body.company).toMatchObject({ name: "Cantina da Nonna", whatsapp: "55999998888" });
@@ -104,5 +106,28 @@ describe("Ajustes do restaurante", () => {
     // Sem taxa: a mesa abre com 0%.
     await como(dono).put("/api/company").send({ name: "Cantina da Nona", serviceFeeBps: 0 }).expect(200);
     expect((await como(dono).post("/api/tabs").send({ tableNumber: 3 }).expect(201)).body.serviceFeeBps).toBe(0);
+  });
+
+  it("salva o horário sem mexer no resto, recusa turnos sobrepostos e quem não é dono", async () => {
+    const turnos = [{ day: 2, open: 660, close: 900 }, { day: 1, open: 1080, close: 120 }];
+    const r = await como(dono).put("/api/company/hours").send({ hours: turnos }).expect(200);
+    expect(r.body).toMatchObject({ name: "Cantina da Nona", hours: [turnos[1], turnos[0]] });
+    await como(dono).put("/api/company/hours").send({ hours: [turnos[0], { day: 2, open: 800, close: 1000 }] }).expect(400);
+    await como(garcom).put("/api/company/hours").send({ hours: [] }).expect(403);
+    // Salvar os dados do restaurante não apaga o horário.
+    expect((await como(dono).put("/api/company").send({ name: "Cantina", serviceFeeBps: 0 }).expect(200)).body.hours).toHaveLength(2);
+    expect((await como(donoB).get("/api/company")).body.hours).toEqual([]);
+  });
+
+  it("desliga as mesas só sem conta aberta, e o perfil da equipe fica sabendo", async () => {
+    const dados = { name: "Cantina da Nona", serviceFeeBps: 1000 };
+    const mesa = (await como(dono).post("/api/tabs").send({ tableNumber: 1 }).expect(201)).body;
+    const r = await como(dono).put("/api/company").send({ ...dados, usesTables: false }).expect(409);
+    expect(r.body.issues[0].path).toBe("usesTables");
+    await como(dono).post(`/api/tabs/${mesa.id}/close`).expect((x) => expect(x.status).toBeLessThan(300));
+    await como(dono).put("/api/company").send({ ...dados, usesTables: false }).expect(200);
+    expect((await como(garcom).get("/api/auth/me").expect(200)).body.company.usesTables).toBe(false);
+    // Sem dizer nada, fica como está.
+    expect((await como(dono).put("/api/company").send(dados).expect(200)).body.usesTables).toBe(false);
   });
 });
