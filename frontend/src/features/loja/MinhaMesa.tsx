@@ -132,7 +132,7 @@ export function MinhaMesa() {
                               {i.quantity}× {i.name}
                               {(i.addons.length > 0 || i.removed.length > 0) && (
                                 <span className="suave">
-                                  {[...i.addons.map((a) => `+ ${a}`), ...i.removed.map((x) => `sem ${x.toLowerCase()}`)].join(", ")}
+                                  {[...i.addons, ...i.removed.map((x) => `sem ${x.toLowerCase()}`)].join(", ")}
                                 </span>
                               )}
                             </span>

@@ -9,7 +9,8 @@ const lasanha: SellableProduct = {
   priceCents: 3000,
   promoPriceCents: 2500,
   imageUrl: null,
-  addons: [{ id: "22222222-2222-4222-8222-222222222222", name: "Bacon", priceCents: 400 }],
+  addons: [{ id: "22222222-2222-4222-8222-222222222222", name: "Bacon", priceCents: 400, groupId: null, soldOut: false }],
+  groups: [],
   removable: [{ ingredientId: "33333333-3333-4333-8333-333333333333", name: "Cebola" }],
   soldOut: false,
 };

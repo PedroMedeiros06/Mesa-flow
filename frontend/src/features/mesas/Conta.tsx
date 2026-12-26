@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
+  addonLabel,
   DEFAULT_SERVICE_FEE_BPS,
   formatMoney,
   ORDER_STATUS_LABELS,
@@ -226,7 +227,7 @@ export function Conta({
                           <span className="suave">
                             {i.cancelled
                               ? `Cancelado: ${i.cancelReason}`
-                              : [...i.addons.map((a) => `+ ${a.name}`), ...i.removed.map((r) => `sem ${r.toLowerCase()}`), i.notes]
+                              : [...i.addons.map(addonLabel), ...i.removed.map((r) => `sem ${r.toLowerCase()}`), i.notes]
                                   .filter(Boolean)
                                   .join(", ")}
                           </span>

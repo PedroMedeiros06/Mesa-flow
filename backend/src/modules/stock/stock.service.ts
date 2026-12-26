@@ -6,7 +6,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from "@nestjs/common";
-import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, countDistinct, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import {
   formatQuantity,
   type Ingredient,
@@ -19,7 +19,7 @@ import {
 } from "@mesaflow/shared";
 import type { z } from "zod";
 import { DB, type Database, type Transaction } from "../../db/database.module.js";
-import { ingredients, members, productIngredients, products, stockMovements } from "../../db/schema.js";
+import { ingredients, members, productAddons, productIngredients, products, stockMovements } from "../../db/schema.js";
 
 type CreateData = z.output<typeof ingredientCreateSchema>;
 type UpdateData = z.output<typeof ingredientInputSchema>;
@@ -30,6 +30,8 @@ export interface ItemVendido {
   productId: string;
   quantity: number;
   removedIngredientIds?: string[];
+  /** O que as opções escolhidas gastam por unidade vendida. */
+  extras?: Consumo;
 }
 
 /** Consumo de uma venda, guardado junto do pedido para o estorno sair igual (mesmo que a ficha mude depois). */
@@ -72,11 +74,12 @@ export class StockService {
   // ---------- ingredientes ----------
 
   async list(companyId: string): Promise<Ingredient[]> {
+    // Produtos que usam o ingrediente, na ficha técnica ou numa opção.
+    const juntos = this.usos(companyId).as("juntos");
     const usos = this.conn
-      .select({ ingredientId: productIngredients.ingredientId, total: count().as("total") })
-      .from(productIngredients)
-      .where(eq(productIngredients.companyId, companyId))
-      .groupBy(productIngredients.ingredientId)
+      .select({ ingredientId: juntos.ingredientId, total: countDistinct(juntos.productId).as("total") })
+      .from(juntos)
+      .groupBy(juntos.ingredientId)
       .as("usos");
     const rows = await this.conn
       .select({
@@ -92,6 +95,19 @@ export class StockService {
       .where(eq(ingredients.companyId, companyId))
       .orderBy(asc(ingredients.name));
     return rows;
+  }
+
+  private usos(companyId: string) {
+    return this.conn
+      .select({ ingredientId: productIngredients.ingredientId, productId: productIngredients.productId })
+      .from(productIngredients)
+      .where(eq(productIngredients.companyId, companyId))
+      .union(
+        this.conn
+          .select({ ingredientId: sql<string>`${productAddons.ingredientId}`.as("ingredient_id"), productId: productAddons.productId })
+          .from(productAddons)
+          .where(and(eq(productAddons.companyId, companyId), isNotNull(productAddons.ingredientId))),
+      );
   }
 
   private async one(companyId: string, id: string): Promise<Ingredient> {
@@ -152,18 +168,19 @@ export class StockService {
   }
 
   async delete(companyId: string, id: string): Promise<void> {
+    const usos = this.usos(companyId).as("usos");
     const usados = await this.conn
       .select({ nome: products.name })
-      .from(productIngredients)
-      .innerJoin(products, eq(products.id, productIngredients.productId))
-      .where(and(eq(productIngredients.companyId, companyId), eq(productIngredients.ingredientId, id)))
+      .from(usos)
+      .innerJoin(products, eq(products.id, usos.productId))
+      .where(eq(usos.ingredientId, id))
       .orderBy(asc(products.name));
     if (usados.length) {
       const nomes = usados.slice(0, 3).map((u) => u.nome).join(", ");
       const resto = usados.length > 3 ? ` e mais ${usados.length - 3}` : "";
       throw new ConflictException({
         statusCode: 409,
-        message: `Este ingrediente está na ficha técnica de ${nomes}${resto}. Tire de lá antes de apagar.`,
+        message: `Este ingrediente é usado em ${nomes}${resto}. Tire de lá antes de apagar.`,
       });
     }
     const apagados = await this.conn
@@ -252,6 +269,9 @@ export class StockService {
       for (const r of daFicha) {
         if (item.removedIngredientIds?.includes(r.ingredientId)) continue;
         total.set(r.ingredientId, (total.get(r.ingredientId) ?? 0) + r.quantityMilli * item.quantity);
+      }
+      for (const e of item.extras ?? []) {
+        total.set(e.ingredientId, (total.get(e.ingredientId) ?? 0) + e.quantityMilli * item.quantity);
       }
     }
     return [...total].map(([ingredientId, quantityMilli]) => ({ ingredientId, quantityMilli }));

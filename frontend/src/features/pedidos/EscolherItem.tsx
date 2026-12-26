@@ -1,10 +1,13 @@
-import { useState } from "react";
-import { formatMoney, MAX_ITEM_QUANTITY, type SellableProduct } from "@mesaflow/shared";
+import { useId, useRef, useState } from "react";
+import { choiceHint, formatMoney, MAX_ITEM_QUANTITY, wrongChoice, type ChoiceGroup, type SellableProduct } from "@mesaflow/shared";
 import { Botao, Campo, Dialogo, Marcador } from "@/ui/componentes";
 import { precoUnitario, type NovaLinha } from "./carrinho";
 import { Quantidade } from "./Quantidade";
 
-/** Adicionais, "sem cebola", observação e quantidade antes de pôr o item no pedido. */
+type Opcao = SellableProduct["addons"][number];
+const rotuloDe = (a: Opcao) => (a.priceCents > 0 ? `${a.name} (+ ${formatMoney(a.priceCents)})` : a.name);
+
+/** Escolhas do produto (proteína, sabor), adicionais, "sem cebola", observação e quantidade antes de pôr o item no pedido. */
 export function EscolherItem({
   produto,
   comFoto,
@@ -23,6 +26,27 @@ export function EscolherItem({
   const [quantidade, setQuantidade] = useState(1);
 
   const alternar = (lista: string[], id: string) => (lista.includes(id) ? lista.filter((x) => x !== id) : [...lista, id]);
+  const id = useId();
+  const corpo = useRef<HTMLDivElement>(null);
+  const [faltando, setFaltando] = useState<string | null>(null);
+  const opcoesDe = (grupo: string | null) => produto.addons.filter((a) => a.groupId === grupo);
+  const soltos = opcoesDe(null);
+
+  function escolher(g: ChoiceGroup, opcao: string) {
+    const doGrupo = opcoesDe(g.id).map((a) => a.id);
+    setAddonIds((l) => (g.max === 1 && !l.includes(opcao) ? [...l.filter((x) => !doGrupo.includes(x)), opcao] : alternar(l, opcao)));
+    setFaltando(null);
+  }
+
+  function confirmar() {
+    const errado = wrongChoice(produto.groups, produto.addons, addonIds);
+    if (!errado) return aoAdicionar({ produto, quantidade, addonIds, removidos, obs });
+    setFaltando(errado.id);
+    const grupo = corpo.current?.querySelector<HTMLElement>(`[data-grupo="${errado.id}"]`);
+    grupo?.scrollIntoView({ block: "center", behavior: "smooth" });
+    grupo?.querySelector<HTMLElement>("input:not(:disabled)")?.focus({ preventScroll: true });
+  }
+
   const total = precoUnitario({ produto, addonIds }) * quantidade;
 
   return (
@@ -35,25 +59,51 @@ export function EscolherItem({
           <Botao variante="claro" onClick={aoFechar}>
             Voltar
           </Botao>
-          <Botao
-            icone="mais"
-            onClick={() => aoAdicionar({ produto, quantidade, addonIds, removidos, obs })}
-          >
+          <Botao icone="mais" onClick={confirmar}>
             Adicionar {formatMoney(total)}
           </Botao>
         </>
       }
     >
-      <div style={{ display: "grid", gap: 18 }}>
+      <div ref={corpo} style={{ display: "grid", gap: 18 }}>
         {comFoto && produto.imageUrl && <img className="escolha-foto" src={produto.imageUrl} alt="" />}
         {produto.description && <p className="suave">{produto.description}</p>}
-        {produto.addons.length > 0 && (
+        {produto.groups.map((g) => {
+          const opcoes = opcoesDe(g.id);
+          const marcadas = opcoes.filter((a) => addonIds.includes(a.id)).length;
+          return (
+            <fieldset key={g.id} className="escolhas" data-grupo={g.id} aria-describedby={`${id}-${g.id}`}>
+              <legend>{g.name}</legend>
+              <p id={`${id}-${g.id}`} className={faltando === g.id ? "campo-erro" : "campo-ajuda"} role={faltando === g.id ? "alert" : undefined}>
+                {choiceHint(g)}
+                {g.max > 1 && marcadas > 0 && ` (${marcadas} de ${g.max})`}
+              </p>
+              {opcoes.map((a) => {
+                const marcada = addonIds.includes(a.id);
+                return (
+                  <Marcador
+                    key={a.id}
+                    // Escolha única obrigatória é bolinha; se dá para pular, precisa poder desmarcar.
+                    unico={g.min === 1 && g.max === 1}
+                    name={`${id}-${g.id}`}
+                    rotulo={a.soldOut ? `${a.name}, esgotado` : rotuloDe(a)}
+                    disabled={a.soldOut || (!marcada && g.max > 1 && marcadas >= g.max)}
+                    checked={marcada}
+                    onChange={() => escolher(g, a.id)}
+                  />
+                );
+              })}
+            </fieldset>
+          );
+        })}
+        {soltos.length > 0 && (
           <fieldset className="escolhas">
             <legend>Adicionais</legend>
-            {produto.addons.map((a) => (
+            {soltos.map((a) => (
               <Marcador
                 key={a.id}
-                rotulo={`${a.name} (+ ${formatMoney(a.priceCents)})`}
+                rotulo={a.soldOut ? `${a.name}, esgotado` : rotuloDe(a)}
+                disabled={a.soldOut}
                 checked={addonIds.includes(a.id)}
                 onChange={() => setAddonIds((l) => alternar(l, a.id))}
               />

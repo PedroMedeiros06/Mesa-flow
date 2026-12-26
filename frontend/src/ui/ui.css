@@ -443,6 +443,11 @@
   font-weight: 700;
   cursor: pointer;
 }
+.marcador input:disabled + label {
+  color: var(--tinta-2);
+  font-weight: 500;
+  cursor: not-allowed;
+}
 .marcador .campo-ajuda {
   font-weight: 500;
 }

@@ -1,4 +1,4 @@
-import { addressLines, formatMoney, PAYMENT_LABELS, type Order } from "@mesaflow/shared";
+import { addonLabel, addressLines, formatMoney, PAYMENT_LABELS, type Order } from "@mesaflow/shared";
 import { mascaraTelefone } from "@/lib/contato";
 import { cobranca, destinoDo } from "./entrega";
 
@@ -53,8 +53,8 @@ export function TicketImpresso({ pedido, restaurante }: { pedido: Order; restaur
             <strong>
               {i.quantity}x {i.name}
             </strong>
-            {i.addons.map((a) => (
-              <div key={a.name}>+ {a.name}</div>
+            {i.addons.map(addonLabel).map((texto) => (
+              <div key={texto}>{texto}</div>
             ))}
             {i.removed.map((r) => (
               <div key={r}>SEM {r.toUpperCase()}</div>

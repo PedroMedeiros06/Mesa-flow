@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  addonLabel,
   ACTIVE_STATUSES,
   can,
   formatMoney,
@@ -196,7 +197,7 @@ export function Pedidos() {
                     {i.quantity}× {i.name}
                     {(i.addons.length > 0 || i.removed.length > 0 || i.notes) && (
                       <span className="suave">
-                        {[...i.addons.map((a) => `+ ${a.name}`), ...i.removed.map((r) => `sem ${r.toLowerCase()}`), i.notes]
+                        {[...i.addons.map(addonLabel), ...i.removed.map((r) => `sem ${r.toLowerCase()}`), i.notes]
                           .filter(Boolean)
                           .join(", ")}
                       </span>

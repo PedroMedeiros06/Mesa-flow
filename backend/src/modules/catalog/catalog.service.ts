@@ -22,6 +22,7 @@ import {
   categories,
   ingredients,
   productAddons,
+  productChoiceGroups,
   productImages,
   productIngredients,
   products,
@@ -61,14 +62,15 @@ export class CatalogService {
 
   async catalog(companyId: string): Promise<Catalog> {
     const db = this.conn;
-    const [cats, prods, addons, imgs, receita] = await Promise.all([
+    const [cats, prods, addons, grupos, imgs, receita] = await Promise.all([
       db.select().from(categories).where(eq(categories.companyId, companyId)).orderBy(asc(categories.position), asc(categories.name)),
       db.select().from(products).where(eq(products.companyId, companyId)).orderBy(asc(products.position), asc(products.name)),
       db.select().from(productAddons).where(eq(productAddons.companyId, companyId)).orderBy(asc(productAddons.position)),
+      db.select().from(productChoiceGroups).where(eq(productChoiceGroups.companyId, companyId)).orderBy(asc(productChoiceGroups.position)),
       db.select().from(productImages).where(eq(productImages.companyId, companyId)).orderBy(asc(productImages.position), asc(productImages.createdAt)),
       this.receitas(db, companyId),
     ]);
-    const montados = this.montarProdutos(prods, addons, imgs, receita);
+    const montados = this.montarProdutos(prods, addons, grupos, imgs, receita);
     return {
       categories: cats.map((c) => ({
         id: c.id,
@@ -85,17 +87,19 @@ export class CatalogService {
       .from(products)
       .where(and(eq(products.companyId, companyId), eq(products.id, productId)));
     if (!prod) throw naoEncontrado("Produto");
-    const [addons, imgs, receita] = await Promise.all([
+    const [addons, grupos, imgs, receita] = await Promise.all([
       db.select().from(productAddons).where(and(eq(productAddons.companyId, companyId), eq(productAddons.productId, productId))).orderBy(asc(productAddons.position)),
+      db.select().from(productChoiceGroups).where(and(eq(productChoiceGroups.companyId, companyId), eq(productChoiceGroups.productId, productId))).orderBy(asc(productChoiceGroups.position)),
       db.select().from(productImages).where(and(eq(productImages.companyId, companyId), eq(productImages.productId, productId))).orderBy(asc(productImages.position), asc(productImages.createdAt)),
       this.receitas(db, companyId, productId),
     ]);
-    return this.montarProdutos([prod], addons, imgs, receita)[0]!;
+    return this.montarProdutos([prod], addons, grupos, imgs, receita)[0]!;
   }
 
   private montarProdutos(
     prods: (typeof products.$inferSelect)[],
     addons: (typeof productAddons.$inferSelect)[],
+    grupos: (typeof productChoiceGroups.$inferSelect)[],
     imgs: (typeof productImages.$inferSelect)[],
     receita: Awaited<ReturnType<CatalogService["receitas"]>>,
   ): Product[] {
@@ -109,7 +113,8 @@ export class CatalogService {
       active: p.active,
       addons: addons
         .filter((a) => a.productId === p.id)
-        .map((a) => ({ id: a.id, name: a.name, priceCents: a.priceCents, active: a.active })),
+        .map(({ id, name, priceCents, active, groupId, ingredientId, quantityMilli }) => ({ id, name, priceCents, active, groupId, ingredientId, quantityMilli })),
+      groups: grupos.filter((g) => g.productId === p.id).map(({ id, name, min, max }) => ({ id, name, min, max })),
       images: imgs.filter((i) => i.productId === p.id).map((i) => ({ id: i.id, url: this.storage.publicUrl(i.path) })),
       recipe: receita
         .filter((r) => r.productId === p.id)
@@ -232,7 +237,7 @@ export class CatalogService {
           position: await this.proximaPosicao(tx, companyId, data.categoryId),
         })
         .returning({ id: products.id });
-      await this.gravarAdicionais(tx, companyId, prod!.id, data.addons);
+      await this.gravarAdicionais(tx, companyId, prod!.id, data);
       if (data.recipe) await this.gravarReceita(tx, companyId, prod!.id, data.recipe);
       return this.product(companyId, prod!.id, tx);
     });
@@ -261,10 +266,7 @@ export class CatalogService {
           ...(mudouCategoria ? { position: await this.proximaPosicao(tx, companyId, data.categoryId) } : {}),
         })
         .where(and(eq(products.companyId, companyId), eq(products.id, id)));
-      await tx
-        .delete(productAddons)
-        .where(and(eq(productAddons.companyId, companyId), eq(productAddons.productId, id)));
-      await this.gravarAdicionais(tx, companyId, id, data.addons);
+      await this.gravarAdicionais(tx, companyId, id, data);
       if (data.recipe) {
         await tx
           .delete(productIngredients)
@@ -382,18 +384,35 @@ export class CatalogService {
     return (ultima ?? -1) + 1;
   }
 
-  private async gravarAdicionais(tx: Transaction, companyId: string, productId: string, addons: ProductData["addons"]) {
-    if (!addons.length) return;
-    await tx.insert(productAddons).values(
-      addons.map((a, position) => ({
-        companyId,
-        productId,
-        name: a.name,
-        priceCents: a.priceCents,
-        active: a.active,
-        position,
-      })),
-    );
+  /**
+   * Deixa os grupos e as opções iguais aos enviados. O que já existia é alterado no lugar, com o mesmo id:
+   * salvar o produto não tira as escolhas da sacola de quem está comprando.
+   */
+  private async gravarAdicionais(tx: Transaction, companyId: string, productId: string, { addons, groups }: Pick<ProductData, "addons" | "groups">) {
+    await this.exigirIngredientes(tx, companyId, addons.flatMap((a) => a.ingredientId ?? []), "addons");
+    const doProduto = and(eq(productAddons.companyId, companyId), eq(productAddons.productId, productId));
+    const doGrupo = and(eq(productChoiceGroups.companyId, companyId), eq(productChoiceGroups.productId, productId));
+    const opcoesAntes = new Set((await tx.select({ id: productAddons.id }).from(productAddons).where(doProduto)).map((a) => a.id));
+    const gruposAntes = new Set((await tx.select({ id: productChoiceGroups.id }).from(productChoiceGroups).where(doGrupo)).map((g) => g.id));
+
+    const grupoIds: string[] = [];
+    for (const [position, { id, name, min, max }] of groups.entries()) {
+      // delete() devolve false para id de outro produto ou repetido: aí nasce um grupo novo.
+      if (id && gruposAntes.delete(id)) {
+        await tx.update(productChoiceGroups).set({ name, min, max, position }).where(and(doGrupo, eq(productChoiceGroups.id, id)));
+        grupoIds.push(id);
+      } else {
+        const [novo] = await tx.insert(productChoiceGroups).values({ companyId, productId, name, min, max, position }).returning({ id: productChoiceGroups.id });
+        grupoIds.push(novo!.id);
+      }
+    }
+    for (const [position, { id, group, ...opcao }] of addons.entries()) {
+      const valores = { ...opcao, groupId: group === null ? null : grupoIds[group]!, position };
+      if (id && opcoesAntes.delete(id)) await tx.update(productAddons).set(valores).where(and(doProduto, eq(productAddons.id, id)));
+      else await tx.insert(productAddons).values({ ...valores, companyId, productId });
+    }
+    if (opcoesAntes.size) await tx.delete(productAddons).where(and(doProduto, inArray(productAddons.id, [...opcoesAntes])));
+    if (gruposAntes.size) await tx.delete(productChoiceGroups).where(and(doGrupo, inArray(productChoiceGroups.id, [...gruposAntes])));
   }
 
   private async gravarReceita(
@@ -403,18 +422,7 @@ export class CatalogService {
     receita: NonNullable<ProductData["recipe"]>,
   ) {
     if (!receita.length) return;
-    const ids = receita.map((r) => r.ingredientId);
-    const meus = await tx
-      .select({ id: ingredients.id })
-      .from(ingredients)
-      .where(and(eq(ingredients.companyId, companyId), inArray(ingredients.id, ids)));
-    if (meus.length !== new Set(ids).size) {
-      throw new BadRequestException({
-        statusCode: 400,
-        message: "Dados inválidos",
-        issues: [{ path: "recipe", message: "Ingrediente não encontrado. Recarregue a página." }],
-      });
-    }
+    await this.exigirIngredientes(tx, companyId, receita.map((r) => r.ingredientId), "recipe");
     await tx.insert(productIngredients).values(
       receita.map((r, position) => ({
         companyId,
@@ -425,6 +433,22 @@ export class CatalogService {
         position,
       })),
     );
+  }
+
+  private async exigirIngredientes(tx: Transaction, companyId: string, lista: string[], path: string) {
+    const ids = [...new Set(lista)];
+    if (!ids.length) return;
+    const meus = await tx
+      .select({ id: ingredients.id })
+      .from(ingredients)
+      .where(and(eq(ingredients.companyId, companyId), inArray(ingredients.id, ids)));
+    if (meus.length !== ids.length) {
+      throw new BadRequestException({
+        statusCode: 400,
+        message: "Dados inválidos",
+        issues: [{ path, message: "Ingrediente não encontrado. Recarregue a página." }],
+      });
+    }
   }
 
   /** A nova ordem precisa trazer exatamente os mesmos itens, sem faltar nem sobrar. */

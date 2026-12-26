@@ -1,4 +1,4 @@
-import { MAX_ITEM_QUANTITY, unitPrice, type OrderItemInput, type SellableProduct } from "@mesaflow/shared";
+import { addonLabel, MAX_ITEM_QUANTITY, unitPrice, type OrderItemInput, type SellableProduct } from "@mesaflow/shared";
 
 /** Uma linha do pedido que está sendo montado no balcão. */
 export interface LinhaCarrinho {
@@ -33,6 +33,12 @@ export function mudarQuantidade(lista: LinhaCarrinho[], chave: string, quantidad
 
 export function adicionaisDa(l: Pick<LinhaCarrinho, "produto" | "addonIds">) {
   return l.produto.addons.filter((a) => l.addonIds.includes(a.id));
+}
+
+/** "Proteína: carne", "+ Bacon": as escolhas de uma linha, na ordem do cardápio. */
+export function escolhasDa({ produto, addonIds }: Pick<LinhaCarrinho, "produto" | "addonIds">) {
+  const grupo = (id: string | null) => produto.groups.find((g) => g.id === id)?.name;
+  return adicionaisDa({ produto, addonIds }).map((a) => addonLabel({ name: a.name, group: grupo(a.groupId) }));
 }
 
 export function precoUnitario(l: Pick<LinhaCarrinho, "produto" | "addonIds">) {

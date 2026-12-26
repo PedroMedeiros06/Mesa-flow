@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  addonLabel,
   can,
   KITCHEN_STATUSES,
   nextStatus,
@@ -244,8 +245,8 @@ export function Cozinha() {
                                 </strong>
                                 {(i.addons.length > 0 || i.removed.length > 0 || i.notes) && (
                                   <ul>
-                                    {i.addons.map((a) => (
-                                      <li key={a.name}>+ {a.name}</li>
+                                    {i.addons.map(addonLabel).map((texto) => (
+                                      <li key={texto}>{texto}</li>
                                     ))}
                                     {i.removed.map((r) => (
                                       <li key={r} className="tirar">

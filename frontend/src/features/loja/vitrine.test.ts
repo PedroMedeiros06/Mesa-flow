@@ -3,7 +3,7 @@ import type { SellableMenu, SellableProduct } from "@mesaflow/shared";
 import { buscar, destaques, iniciais } from "./vitrine";
 
 const p = (id: string, name: string, extra: Partial<SellableProduct> = {}): SellableProduct => ({
-  id, name, description: "", priceCents: 1000, promoPriceCents: null, imageUrl: null, addons: [], removable: [], soldOut: false, ...extra,
+  id, name, description: "", priceCents: 1000, promoPriceCents: null, imageUrl: null, addons: [], groups: [], removable: [], soldOut: false, ...extra,
 });
 const menu: SellableMenu = {
   categories: [

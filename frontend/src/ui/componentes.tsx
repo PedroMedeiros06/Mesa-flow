@@ -144,12 +144,18 @@ export function CampoArea({
 export function Marcador({
   rotulo,
   ajuda,
+  unico,
   ...resto
-}: Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & { rotulo: string; ajuda?: ReactNode }) {
+}: Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & {
+  rotulo: string;
+  ajuda?: ReactNode;
+  /** Só um do grupo (mesmo `name`) pode ficar marcado. */
+  unico?: boolean;
+}) {
   const id = useId();
   return (
     <div className="marcador">
-      <input id={id} type="checkbox" aria-describedby={ajuda ? `${id}-ajuda` : undefined} {...resto} />
+      <input id={id} type={unico ? "radio" : "checkbox"} aria-describedby={ajuda ? `${id}-ajuda` : undefined} {...resto} />
       <label htmlFor={id}>
         {rotulo}
         {ajuda && (

@@ -11,12 +11,14 @@ import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import {
   ACTIVE_STATUSES,
   can,
+  choiceHint,
   formatMoney,
   MAX_CENTS,
   ORDER_STATUS_LABELS,
   orderTotals,
   orderTransitions,
   unitPrice,
+  wrongChoice,
   type cancelOrderSchema,
   type DeliveryAddress,
   type MemberProfile,
@@ -37,6 +39,7 @@ import {
   orderItems,
   orders,
   productAddons,
+  productChoiceGroups,
   productImages,
   productIngredients,
   products,
@@ -114,9 +117,10 @@ export class OrdersService {
       .where(and(eq(products.companyId, companyId), eq(products.active, true)))
       .orderBy(asc(products.position), asc(products.name));
     const ids = prods.map((p) => p.id);
-    const [addons, imgs, removiveis, obrigatorios] = ids.length
+    const [addons, grupos, imgs, removiveis, obrigatorios] = ids.length
       ? await Promise.all([
           this.adicionaisAtivos(this.conn, companyId, ids),
+          this.grupos(this.conn, companyId, ids),
           this.conn
             .select({ productId: productImages.productId, path: productImages.path })
             .from(productImages)
@@ -137,8 +141,12 @@ export class OrdersService {
               ),
             ),
         ])
-      : [[], [], [], []];
+      : [[], [], [], [], []];
     const esgotados = new Set(obrigatorios.map((o) => o.productId));
+    // Sem opções suficientes para uma escolha obrigatória, não dá para montar o produto.
+    for (const g of grupos) {
+      if (addons.filter((a) => a.groupId === g.id && !a.soldOut).length < g.min) esgotados.add(g.productId);
+    }
 
     return {
       categories: cats
@@ -156,7 +164,10 @@ export class OrdersService {
                 priceCents: p.priceCents,
                 promoPriceCents: p.promoPriceCents,
                 imageUrl: foto ? this.storage.publicUrl(foto.path) : null,
-                addons: addons.filter((a) => a.productId === p.id).map(({ id, name, priceCents }) => ({ id, name, priceCents })),
+                addons: addons
+                  .filter((a) => a.productId === p.id)
+                  .map(({ id, name, priceCents, groupId, soldOut }) => ({ id, name, priceCents, groupId, soldOut })),
+                groups: grupos.filter((g) => g.productId === p.id).map(({ id, name, min, max }) => ({ id, name, min, max })),
                 removable: removiveis.filter((r) => r.productId === p.id).map(({ ingredientId, name }) => ({ ingredientId, name })),
                 soldOut: esgotados.has(p.id),
               };
@@ -190,12 +201,30 @@ export class OrdersService {
 
   private adicionaisAtivos(conn: Database | Transaction, companyId: string, productIds: string[]) {
     return conn
-      .select({ id: productAddons.id, productId: productAddons.productId, name: productAddons.name, priceCents: productAddons.priceCents })
+      .select({
+        id: productAddons.id,
+        productId: productAddons.productId,
+        name: productAddons.name,
+        priceCents: productAddons.priceCents,
+        groupId: productAddons.groupId,
+        ingredientId: productAddons.ingredientId,
+        quantityMilli: productAddons.quantityMilli,
+        soldOut: sql<boolean>`coalesce(${ingredients.stockMilli} < ${productAddons.quantityMilli}, false)`,
+      })
       .from(productAddons)
+      .leftJoin(ingredients, eq(ingredients.id, productAddons.ingredientId))
       .where(
         and(eq(productAddons.companyId, companyId), inArray(productAddons.productId, productIds), eq(productAddons.active, true)),
       )
       .orderBy(asc(productAddons.position));
+  }
+
+  private grupos(conn: Database | Transaction, companyId: string, productIds: string[]) {
+    return conn
+      .select()
+      .from(productChoiceGroups)
+      .where(and(eq(productChoiceGroups.companyId, companyId), inArray(productChoiceGroups.productId, productIds)))
+      .orderBy(asc(productChoiceGroups.position));
   }
 
   private removiveis(conn: Database | Transaction, companyId: string, productIds: string[]) {
@@ -265,6 +294,7 @@ export class OrdersService {
         ),
       );
     const addons = await this.adicionaisAtivos(tx, companyId, productIds);
+    const grupos = await this.grupos(tx, companyId, productIds);
     const removiveis = await this.removiveis(tx, companyId, productIds);
 
     const itens = [];
@@ -276,9 +306,12 @@ export class OrdersService {
         if (!a) throw invalido(`items.${i}.addonIds`, `Um adicional de ${prod.name} não está mais disponível.`);
         return a;
       });
+      const falta = wrongChoice(grupos.filter((g) => g.productId === prod.id), addons, item.addonIds);
+      if (falta) throw invalido(`items.${i}.addonIds`, `${prod.name}, ${falta.name}: ${choiceHint(falta).toLowerCase()}.`);
+      const extras = escolhidos.flatMap((a) => (a.ingredientId && a.quantityMilli ? [{ ingredientId: a.ingredientId, quantityMilli: a.quantityMilli }] : []));
       // calcularConsumo também recusa tirar um ingrediente que não é opcional.
       const consumo = await this.stock.calcularConsumo(tx, companyId, [
-        { productId: prod.id, quantity: item.quantity, removedIngredientIds: item.removedIngredientIds },
+        { productId: prod.id, quantity: item.quantity, removedIngredientIds: item.removedIngredientIds, extras },
       ]);
       const unit = unitPrice(prod, escolhidos);
       itens.push({
@@ -287,7 +320,10 @@ export class OrdersService {
         name: prod.name,
         quantity: item.quantity,
         unitPriceCents: unit,
-        addons: escolhidos.map((a) => ({ name: a.name, priceCents: a.priceCents })),
+        // Na ordem do cardápio, não na ordem em que o cliente tocou.
+        addons: addons
+          .filter((a) => escolhidos.includes(a))
+          .map((a) => ({ name: a.name, priceCents: a.priceCents, group: grupos.find((g) => g.id === a.groupId)?.name ?? null })),
         removed: item.removedIngredientIds.map(
           (rid) => removiveis.find((r) => r.productId === prod.id && r.ingredientId === rid)?.name ?? "",
         ),

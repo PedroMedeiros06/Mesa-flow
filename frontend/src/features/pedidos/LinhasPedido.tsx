@@ -1,5 +1,5 @@
 import { formatMoney } from "@mesaflow/shared";
-import { adicionaisDa, mudarQuantidade, precoUnitario, totalLinha, type LinhaCarrinho } from "./carrinho";
+import { escolhasDa, mudarQuantidade, precoUnitario, totalLinha, type LinhaCarrinho } from "./carrinho";
 import { Quantidade } from "./Quantidade";
 
 /** Itens do pedido sendo montado, com quantidade editável. Usado no balcão e na rodada da mesa. */
@@ -23,8 +23,8 @@ export function LinhasPedido({
           </div>
           {(l.addonIds.length > 0 || l.removidos.length > 0 || l.obs) && (
             <ul className="linha-extras suave">
-              {adicionaisDa(l).map((a) => (
-                <li key={a.id}>+ {a.name}</li>
+              {escolhasDa(l).map((texto) => (
+                <li key={texto}>{texto}</li>
               ))}
               {l.removidos.map((id) => (
                 <li key={id}>Sem {l.produto.removable.find((r) => r.ingredientId === id)?.name.toLowerCase()}</li>

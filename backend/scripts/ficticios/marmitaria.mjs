@@ -14,8 +14,8 @@ const ingredientes = {
 };
 
 const BASE = { "Embalagem de marmita": 1, Arroz: 0.2, Feijão: [0.12, true], Salada: [0.05, true] };
-const GRANDE = ["Tamanho grande (900 g)", 700];
-const casa = { addons: [GRANDE, ["Ovo frito", 250], ["Farofa extra", 300], ["Batata frita", 600]] };
+const GRANDE = ["Tamanho grande (900 g)", 700, "Arroz", 0.1];
+const casa = { addons: [GRANDE, ["Ovo frito", 250], ["Farofa extra", 300, "Farofa", 0.05], ["Batata frita", 600, "Batata frita", 0.15]] };
 
 // Um produto por dia da semana (domingo a sábado). Só o de hoje fica à venda. Aos domingos não abre: fica o de sábado.
 const DO_DIA = [null, "Virado à paulista", "Bife à rolê", "Feijoada completa", "Macarronada com frango", "Peixe à milanesa", "Feijoada completa"];
@@ -40,8 +40,14 @@ const cardapio = {
     ["Omelete com legumes", "Vegetariana: três ovos, legumes, arroz integral e salada. 500 g.", 1990, { "Embalagem de marmita": 1, "Omelete (porção)": 1, Legumes: [0.08, true], Salada: [0.05, true] }, {}],
   ],
   "Monte a sua": [
-    ["Monte a sua marmita", "Escolha 1 proteína e 2 acompanhamentos. Vai com arroz e feijão. 600 g.", 2290, { "Embalagem de marmita": 1, Arroz: 0.2, Feijão: [0.12, true] },
-      { addons: [["Proteína: frango grelhado", 0], ["Proteína: carne de panela", 200], ["Proteína: omelete", 0], ["Acompanhamento: salada", 0], ["Acompanhamento: legumes", 0], ["Acompanhamento: farofa", 0], ["Acompanhamento: batata frita", 200], GRANDE] }],
+    ["Monte a sua marmita", "Você escolhe a proteína e os acompanhamentos. Vai com arroz e feijão. 600 g.", 2290, { "Embalagem de marmita": 1, Arroz: 0.2, Feijão: [0.12, true] },
+      { addons: [GRANDE], grupos: [
+        ["Proteína", 1, 1, [
+          ["Frango grelhado", 0, "Frango grelhado (porção)", 1], ["Carne de panela", 200, "Carne de panela (porção)", 1],
+          ["Omelete", 0, "Omelete (porção)", 1], ["Lasanha", 300, "Lasanha (porção)", 1],
+        ]],
+        ["Acompanhamento", 2, 2, [["Salada", 0, "Salada", 0.05], ["Legumes", 0, "Legumes", 0.08], ["Farofa", 0, "Farofa", 0.05], ["Batata frita", 200, "Batata frita", 0.1]]],
+      ] }],
   ],
   "Kits da semana": [
     ["Kit 5 marmitas congeladas", "Escreva na observação os 5 sabores. Duram 30 dias no freezer.", 9990, { "Embalagem de marmita": 5 }, { promo: 9490 }],
@@ -88,7 +94,7 @@ async function agora({ api, ing, prod, item, vender, avancar, online, para, sair
   await online("Sérgio", "credito", [
     item("Frango grelhado", 3), item("Frango grelhado", 2, sem("Salada")), item("Carne de panela", 2, extra("Carne de panela", "Ovo frito")), item(dia, 3), item("Refrigerante", 6),
   ], { ...para("Tatuapé", "Rua Tuiuti", "2100", { complement: "sala 54", reference: "deixar na portaria" }), notes: "Nota no nome da empresa" });
-  await online("Tatiane", "pix", [item("Monte a sua marmita", 1, extra("Monte a sua marmita", "Proteína: carne de panela", "Acompanhamento: legumes", "Acompanhamento: farofa"))], para("Mooca", "Rua da Mooca", "1500", { complement: "apto 32" }));
+  await online("Tatiane", "pix", [item("Monte a sua marmita", 1, extra("Monte a sua marmita", "Carne de panela", "Legumes", "Farofa"))], para("Mooca", "Rua da Mooca", "1500", { complement: "apto 32" }));
   const pronto = await online("Eduardo", "dinheiro", [item(dia), item("Água mineral")], { receivedCents: 5000, ...para("Belém", "Rua Belém", "88") });
   await avancar(pronto.id, "pronto");
   for (const [nome, bairro, rua, numero, itens] of [
@@ -101,7 +107,7 @@ async function agora({ api, ing, prod, item, vender, avancar, online, para, sair
   for (const p of categories.find((c) => c.name === "Prato do dia").products.filter((x) => x.name !== dia)) {
     await api("PATCH", `/catalog/products/${p.id}`, {
       categoryId: p.categoryId, name: p.name, description: p.description, priceCents: p.priceCents, promoPriceCents: p.promoPriceCents,
-      active: false, addons: p.addons.map(({ name, priceCents, active }) => ({ name, priceCents, active })),
+      active: false, groups: p.groups, addons: p.addons.map(({ groupId, ...a }) => ({ ...a, group: groupId && p.groups.findIndex((g) => g.id === groupId) })),
     });
   }
 }

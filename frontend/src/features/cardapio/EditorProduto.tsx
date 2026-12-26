@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
+  choiceHint,
   MAX_ADDONS,
+  MAX_CHOICE_GROUPS,
   MAX_IMAGE_BYTES,
   MAX_PRODUCT_IMAGES,
   moneyToInput,
@@ -17,12 +19,29 @@ import { Aviso, Botao, Campo, CampoArea, Dialogo, Marcador, Seletor } from "@/ui
 import { Icone } from "@/ui/Icone";
 import { apiCardapio } from "./api";
 
+/** Adicional solto (grupo null) ou opção de um grupo de escolha. */
 interface AdicionalForm {
   chave: string;
+  /** Id no banco, quando já existia: salvar mantém a opção na sacola de quem está comprando. */
+  id?: string;
+  /** Chave do grupo na tela. */
+  grupo: string | null;
   nome: string;
   preco: string;
   ativo: boolean;
+  ingredienteId: string | null;
+  quantidade: string;
 }
+
+interface GrupoForm {
+  chave: string;
+  id?: string;
+  nome: string;
+  min: string;
+  max: string;
+}
+
+const inteiro = (texto: string) => (/^\d{1,2}$/.test(texto.trim()) ? Number(texto) : NaN);
 
 interface ItemFicha {
   chave: string;
@@ -33,6 +52,61 @@ interface ItemFicha {
 
 let chaves = 0;
 const novaChave = () => `a${++chaves}`;
+
+/** Nome, preço e o que a opção gasta do estoque. Serve para adicional solto e para opção de grupo. */
+function LinhaOpcao({
+  opcao,
+  rotulo,
+  exemplo,
+  ingredientes,
+  erros,
+  aoMudar,
+  aoTirar,
+}: {
+  opcao: AdicionalForm;
+  rotulo: string;
+  exemplo: string;
+  ingredientes: IngredientOption[] | null;
+  erros: { nome?: string; preco?: string; quantidade?: string };
+  aoMudar: (campo: Partial<AdicionalForm>) => void;
+  aoTirar: () => void;
+}) {
+  const ingrediente = ingredientes?.find((i) => i.id === opcao.ingredienteId);
+  return (
+    <div className="adicional">
+      <Campo rotulo={rotulo} value={opcao.nome} onChange={(e) => aoMudar({ nome: e.target.value })} erro={erros.nome} placeholder={exemplo} />
+      <Campo
+        rotulo="Preço a mais"
+        inputMode="decimal"
+        placeholder="0,00"
+        value={opcao.preco}
+        onChange={(e) => aoMudar({ preco: e.target.value })}
+        erro={erros.preco}
+      />
+      <button type="button" className="icone-btn" aria-label={`Remover ${opcao.nome || rotulo.toLowerCase()}`} onClick={aoTirar}>
+        <Icone nome="fechar" />
+      </button>
+      {!!ingredientes?.length && (
+        <Seletor
+          rotulo="Tira do estoque"
+          valor={opcao.ingredienteId ?? "nada"}
+          aoMudar={(v) => aoMudar({ ingredienteId: v === "nada" ? null : v })}
+          opcoes={[{ valor: "nada", nome: "Nada" }, ...ingredientes.map((i) => ({ valor: i.id, nome: i.name }))]}
+        />
+      )}
+      {ingrediente && (
+        <Campo
+          rotulo={`Quanto (${ingrediente.unit})`}
+          inputMode="decimal"
+          placeholder="0"
+          value={opcao.quantidade}
+          onChange={(e) => aoMudar({ quantidade: e.target.value })}
+          erro={erros.quantidade}
+        />
+      )}
+    </div>
+  );
+}
 
 /** Criar (produto = null) ou editar um produto, com adicionais e fotos. */
 export function EditorProduto({
@@ -56,8 +130,21 @@ export function EditorProduto({
   const [preco, setPreco] = useState(inicial ? moneyToInput(inicial.priceCents) : "");
   const [promo, setPromo] = useState(inicial?.promoPriceCents != null ? moneyToInput(inicial.promoPriceCents) : "");
   const [ativo, setAtivo] = useState(inicial?.active ?? true);
+  // Grupo que veio do banco usa o próprio id como chave.
+  const [grupos, setGrupos] = useState<GrupoForm[]>(
+    (inicial?.groups ?? []).map((g) => ({ chave: g.id, id: g.id, nome: g.name, min: String(g.min), max: String(g.max) })),
+  );
   const [adicionais, setAdicionais] = useState<AdicionalForm[]>(
-    (inicial?.addons ?? []).map((a) => ({ chave: novaChave(), nome: a.name, preco: moneyToInput(a.priceCents), ativo: a.active })),
+    (inicial?.addons ?? []).map((a) => ({
+      chave: novaChave(),
+      id: a.id,
+      grupo: a.groupId,
+      nome: a.name,
+      preco: a.priceCents ? moneyToInput(a.priceCents) : "",
+      ativo: a.active,
+      ingredienteId: a.ingredientId,
+      quantidade: a.quantityMilli === null ? "" : quantityToInput(a.quantityMilli),
+    })),
   );
   const [ficha, setFicha] = useState<ItemFicha[]>(
     (inicial?.recipe ?? []).map((r) => ({
@@ -89,7 +176,18 @@ export function EditorProduto({
     const addons = adicionais.map((a, i) => {
       const p = parseMoney(a.preco || "0");
       if (p === null) errosLocais[`addons.${i}.priceCents`] = "Preço inválido";
-      return { name: a.nome, priceCents: p ?? 0, active: a.ativo };
+      const q = a.ingredienteId ? parseQuantity(a.quantidade) : null;
+      if (a.ingredienteId && !q) errosLocais[`addons.${i}.quantityMilli`] = a.quantidade.trim() ? "Quantidade inválida" : "Informe a quantidade";
+      const grupo = grupos.findIndex((g) => g.chave === a.grupo);
+      return {
+        id: a.id,
+        name: a.nome,
+        priceCents: p ?? 0,
+        active: a.ativo,
+        group: grupo < 0 ? null : grupo,
+        ingredientId: a.ingredienteId,
+        quantityMilli: q || null,
+      };
     });
     const recipe = opcoes
       ? ficha.map((f, i) => {
@@ -106,6 +204,7 @@ export function EditorProduto({
       promoPriceCents,
       active: ativo,
       addons,
+      groups: grupos.map((g) => ({ id: g.id, name: g.nome, min: inteiro(g.min), max: inteiro(g.max) })),
       recipe,
     });
     if (!dados.success) {
@@ -187,6 +286,28 @@ export function EditorProduto({
   const mudarAdicional = (chave: string, campo: Partial<AdicionalForm>) =>
     setAdicionais((lista) => lista.map((a) => (a.chave === chave ? { ...a, ...campo } : a)));
 
+  const mudarGrupo = (chave: string, campo: Partial<GrupoForm>) =>
+    setGrupos((lista) => lista.map((g) => (g.chave === chave ? { ...g, ...campo } : g)));
+  const novaOpcao = (grupo: string | null): AdicionalForm => ({
+    chave: novaChave(), grupo, nome: "", preco: "", ativo: true, ingredienteId: null, quantidade: "",
+  });
+  const linhaOpcao = (a: AdicionalForm, rotulo: string, exemplo: string) => {
+    const i = adicionais.indexOf(a);
+    return (
+      <LinhaOpcao
+        key={a.chave}
+        opcao={a}
+        rotulo={rotulo}
+        exemplo={exemplo}
+        ingredientes={opcoes}
+        erros={{ nome: erros[`addons.${i}.name`], preco: erros[`addons.${i}.priceCents`], quantidade: erros[`addons.${i}.quantityMilli`] }}
+        aoMudar={(campo) => mudarAdicional(a.chave, campo)}
+        aoTirar={() => setAdicionais((lista) => lista.filter((x) => x.chave !== a.chave))}
+      />
+    );
+  };
+  const cabeMais = adicionais.length < MAX_ADDONS;
+
   const recemCriado = produto && !inicial;
 
   return (
@@ -252,42 +373,72 @@ export function EditorProduto({
         />
 
         <fieldset className="editor-bloco">
-          <legend>Adicionais</legend>
-          <p className="campo-ajuda">Itens que o cliente pode pedir a mais, como queijo extra ou bacon.</p>
-          {adicionais.map((a, i) => (
-            <div className="adicional" key={a.chave}>
-              <Campo
-                rotulo={`Adicional ${i + 1}`}
-                value={a.nome}
-                onChange={(e) => mudarAdicional(a.chave, { nome: e.target.value })}
-                erro={erros[`addons.${i}.name`]}
-                placeholder="Ex.: Queijo extra"
-              />
-              <Campo
-                rotulo="Preço"
-                inputMode="decimal"
-                placeholder="0,00"
-                value={a.preco}
-                onChange={(e) => mudarAdicional(a.chave, { preco: e.target.value })}
-                erro={erros[`addons.${i}.priceCents`]}
-              />
-              <button
-                type="button"
-                className="icone-btn"
-                aria-label={`Remover adicional ${a.nome || i + 1}`}
-                onClick={() => setAdicionais((lista) => lista.filter((x) => x.chave !== a.chave))}
-              >
-                <Icone nome="fechar" />
-              </button>
-            </div>
-          ))}
-          {adicionais.length < MAX_ADDONS && (
+          <legend>Escolhas do cliente</legend>
+          <p className="campo-ajuda">
+            O que o cliente precisa escolher para montar o produto: proteína, sabor, tamanho. Mínimo 0 deixa a escolha opcional.
+          </p>
+          {grupos.map((g, n) => {
+            const min = inteiro(g.min);
+            const max = inteiro(g.max);
+            const doGrupo = adicionais.filter((a) => a.grupo === g.chave);
+            return (
+              <div className="grupo-escolha" key={g.chave} role="group" aria-label={g.nome || `Escolha ${n + 1}`}>
+                <div className="grupo-topo">
+                  <Campo
+                    rotulo={`Escolha ${n + 1}`}
+                    value={g.nome}
+                    onChange={(e) => mudarGrupo(g.chave, { nome: e.target.value })}
+                    erro={erros[`groups.${n}.name`]}
+                    placeholder="Ex.: Proteína"
+                  />
+                  <Campo rotulo="Mínimo" inputMode="numeric" value={g.min} onChange={(e) => mudarGrupo(g.chave, { min: e.target.value })} erro={erros[`groups.${n}.min`]} />
+                  <Campo rotulo="Máximo" inputMode="numeric" value={g.max} onChange={(e) => mudarGrupo(g.chave, { max: e.target.value })} erro={erros[`groups.${n}.max`]} />
+                  <button
+                    type="button"
+                    className="icone-btn"
+                    aria-label={`Remover a escolha ${g.nome || n + 1} e as opções dela`}
+                    onClick={() => {
+                      setGrupos((l) => l.filter((x) => x.chave !== g.chave));
+                      setAdicionais((l) => l.filter((a) => a.grupo !== g.chave));
+                    }}
+                  >
+                    <Icone nome="fechar" />
+                  </button>
+                </div>
+                {min <= max && max > 0 && <p className="campo-ajuda">O cliente vê: “{choiceHint({ min, max })}”.</p>}
+                {doGrupo.map((a, k) => linhaOpcao(a, `Opção ${k + 1}`, "Ex.: Frango grelhado"))}
+                {erros[`groups.${n}.options`] && <span className="campo-erro">{erros[`groups.${n}.options`]}</span>}
+                {cabeMais && (
+                  <Botao variante="claro" pequeno icone="mais" onClick={() => setAdicionais((l) => [...l, novaOpcao(g.chave)])}>
+                    Adicionar opção
+                  </Botao>
+                )}
+              </div>
+            );
+          })}
+          {grupos.length < MAX_CHOICE_GROUPS && cabeMais && (
             <Botao
               variante="claro"
               pequeno
               icone="mais"
-              onClick={() => setAdicionais((l) => [...l, { chave: novaChave(), nome: "", preco: "", ativo: true }])}
+              onClick={() => {
+                const chave = novaChave();
+                setGrupos((l) => [...l, { chave, nome: "", min: "1", max: "1" }]);
+                setAdicionais((l) => [...l, novaOpcao(chave)]);
+              }}
             >
+              Adicionar escolha
+            </Botao>
+          )}
+        </fieldset>
+
+        <fieldset className="editor-bloco">
+          <legend>Adicionais</legend>
+          <p className="campo-ajuda">Itens que o cliente pode pedir a mais, como queijo extra ou bacon.</p>
+          {adicionais.filter((a) => a.grupo === null).map((a, n) => linhaOpcao(a, `Adicional ${n + 1}`, "Ex.: Queijo extra"))}
+          {erros.addons && <span className="campo-erro">{erros.addons}</span>}
+          {cabeMais && (
+            <Botao variante="claro" pequeno icone="mais" onClick={() => setAdicionais((l) => [...l, novaOpcao(null)])}>
               Adicionar adicional
             </Botao>
           )}

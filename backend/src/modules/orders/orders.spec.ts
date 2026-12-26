@@ -300,4 +300,116 @@ describe("pedidos", () => {
       expect(await saldo(queijo.id)).toBe(3000 - 150);
     });
   });
+
+  describe("escolhas do produto", () => {
+    type Produto = { id: string; categoryId: string; addons: { id: string; name: string; groupId: string | null }[]; groups: { id: string; name: string; min: number; max: number }[] };
+    let frango: Ingredient;
+    let carne: Ingredient;
+    let marmita: Produto;
+
+    const corpo = (categoryId: string) => ({
+      categoryId,
+      name: "Monte a sua",
+      priceCents: 2000,
+      groups: [{ name: "Proteína", min: 1, max: 1 }, { name: "Acompanhamento", min: 0, max: 2 }],
+      addons: [
+        { name: "Frango", priceCents: 0, group: 0, ingredientId: frango.id, quantityMilli: 1000 },
+        { name: "Carne", priceCents: 300, group: 0, ingredientId: carne.id, quantityMilli: 1000 },
+        { name: "Salada", priceCents: 0, group: 1 },
+        { name: "Farofa", priceCents: 0, group: 1 },
+        { name: "Legumes", priceCents: 0, group: 1 },
+        { name: "Queijo a mais", priceCents: 500, ingredientId: queijo.id, quantityMilli: 100 },
+      ],
+      recipe: [{ ingredientId: queijo.id, quantityMilli: 50 }],
+    });
+    const opcao = (nome: string) => marmita.addons.find((a) => a.name === nome)!.id;
+    const pedir = (nomes: string[], quantity = 1) =>
+      como(donoA).post("/api/orders").send(pedido([{ productId: marmita.id, quantity, addonIds: nomes.map(opcao) }]));
+    const naVenda = async () =>
+      sellableMenuSchema.parse((await como(donoA).get("/api/orders/menu")).body).categories.flatMap((c) => c.products).find((p) => p.id === marmita.id)!;
+
+    beforeEach(async () => {
+      const novo = async (name: string, n: number) =>
+        (await como(donoA).post("/api/stock/ingredients").send({ name, unit: "un", initialStockMilli: n * 1000 }).expect(201)).body as Ingredient;
+      frango = await novo("Frango (porção)", 5);
+      carne = await novo("Carne (porção)", 1);
+      const cat = (await como(donoA).post("/api/catalog/categories").send({ name: "Marmitas" })).body.id;
+      marmita = (await como(donoA).post("/api/catalog/products").send(corpo(cat)).expect(201)).body;
+    });
+
+    it("recusa escolha de menos e de mais, sem mexer no estoque", async () => {
+      for (const [nomes, texto] of [
+        [[], "Monte a sua, Proteína: escolha 1."],
+        [["Salada"], "Monte a sua, Proteína: escolha 1."],
+        [["Frango", "Carne"], "Monte a sua, Proteína: escolha 1."],
+        [["Frango", "Salada", "Farofa", "Legumes"], "Monte a sua, Acompanhamento: escolha até 2."],
+      ] as const) {
+        const r = await pedir([...nomes]).expect(400);
+        expect(r.body.issues).toEqual([{ path: "items.0.addonIds", message: texto }]);
+      }
+      expect(await saldo(frango.id)).toBe(5000);
+    });
+
+    it("baixa o estoque da opção, soma com a ficha e devolve tudo no cancelamento", async () => {
+      const r = await pedir(["Queijo a mais", "Legumes", "Frango"], 2).expect(201);
+      expect(r.body.totalCents).toBe(5000);
+      // Sai na ordem do cardápio, com o nome do grupo.
+      expect(r.body.items[0].addons).toEqual([
+        { name: "Frango", priceCents: 0, group: "Proteína" },
+        { name: "Legumes", priceCents: 0, group: "Acompanhamento" },
+        { name: "Queijo a mais", priceCents: 500, group: null },
+      ]);
+      expect(await saldo(frango.id)).toBe(3000);
+      expect(await saldo(queijo.id)).toBe(3000 - 2 * 150);
+      await como(donoA).post(`/api/orders/${r.body.id}/cancel`).send({ reason: "Desistiu" }).expect(200);
+      expect([await saldo(frango.id), await saldo(queijo.id)]).toEqual([5000, 3000]);
+    });
+
+    it("opção sem estoque aparece esgotada; sem nenhuma proteína, o produto esgota", async () => {
+      expect((await pedir(["Carne"], 2).expect(409)).body.shortages[0].name).toBe("Carne (porção)");
+      await pedir(["Carne"]).expect(201);
+      let p = await naVenda();
+      expect(p.addons.filter((a) => a.soldOut).map((a) => a.name)).toEqual(["Carne"]);
+      expect(p.soldOut).toBe(false);
+      await pedir(["Frango"], 5).expect(201);
+      p = await naVenda();
+      expect(p.soldOut).toBe(true);
+    });
+
+    it("salvar o produto mantém os ids; tirar uma opção ou um grupo apaga só ela", async () => {
+      const editar = (groups: object[], addons: object[]) =>
+        como(donoA).patch(`/api/catalog/products/${marmita.id}`).send({ ...corpo(marmita.categoryId), groups, addons });
+      const entrada = (p: Produto) => p.addons.map(({ groupId, ...a }) => ({ ...a, group: groupId && p.groups.findIndex((g) => g.id === groupId) }));
+
+      const igual: Produto = (await editar(marmita.groups, entrada(marmita)).expect(200)).body;
+      expect(igual.addons).toEqual(marmita.addons);
+      expect(igual.groups).toEqual(marmita.groups);
+
+      const soProteina: Produto = (await editar([{ ...marmita.groups[0]!, name: "Carne ou frango" }], entrada(marmita).slice(0, 2)).expect(200)).body;
+      expect(soProteina.addons.map((a) => a.id)).toEqual([opcao("Frango"), opcao("Carne")]);
+      expect(soProteina.groups).toEqual([{ ...marmita.groups[0], name: "Carne ou frango" }]);
+    });
+
+    it("id de opção de outro produto não é alterado, vira uma opção nova", async () => {
+      const r = await como(donoA).post("/api/catalog/products").send({
+        ...corpo(marmita.categoryId), name: "Outra", groups: [], addons: [{ id: opcao("Frango"), name: "Roubada", priceCents: 1 }],
+      }).expect(201);
+      expect(r.body.addons[0].id).not.toBe(opcao("Frango"));
+      expect((await naVenda()).addons[0]!.name).toBe("Frango");
+    });
+
+    it("ingrediente usado em opção conta no estoque, não apaga e não vale para outro restaurante", async () => {
+      const lista = (await como(donoA).get("/api/stock/ingredients")).body as Ingredient[];
+      expect(lista.find((i) => i.id === frango.id)!.usedIn).toBe(1);
+      // Na ficha e numa opção do mesmo produto: conta uma vez (mais a lasanha).
+      expect(lista.find((i) => i.id === queijo.id)!.usedIn).toBe(2);
+      expect((await como(donoA).delete(`/api/stock/ingredients/${frango.id}`).expect(409)).body.message).toContain("Monte a sua");
+
+      const cat = (await como(donoB).post("/api/catalog/categories").send({ name: "B" })).body.id;
+      const r = await como(donoB).post("/api/catalog/products").send({
+        categoryId: cat, name: "X", priceCents: 1, addons: [{ name: "Y", priceCents: 0, ingredientId: frango.id, quantityMilli: 1 }],
+      }).expect(400);
+      expect(r.body.issues[0].path).toBe("addons");
+    });
+  });
 });

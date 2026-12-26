@@ -99,6 +99,13 @@
       "when": 1798088803797,
       "tag": "0013_pedido_com_entrega",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798254130230,
+      "tag": "0014_escolhas_do_produto",
+      "breakpoints": true
     }
   ]
 }

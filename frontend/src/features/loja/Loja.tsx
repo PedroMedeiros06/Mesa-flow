@@ -208,10 +208,9 @@ export function Loja() {
   async function recarregar() {
     const agora = await apiLoja.abrir(codigo);
     setLoja(agora);
-    const novas = atualizarCarrinho(linhas, agora.menu);
+    const { novas, sairam } = atualizarCarrinho(linhas, agora.menu);
     mudar(() => novas);
-    const ficaram = new Set(novas.map((l) => l.produto.id));
-    return [...new Set(linhas.filter((l) => !ficaram.has(l.produto.id)).map((l) => l.produto.name))];
+    return sairam;
   }
 
   function porNoCarrinho(nova: NovaLinha) {

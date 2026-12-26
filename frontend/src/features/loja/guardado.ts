@@ -1,4 +1,4 @@
-import type { SellableMenu } from "@mesaflow/shared";
+import { wrongChoice, type SellableMenu } from "@mesaflow/shared";
 import type { LinhaCarrinho } from "../pedidos/carrinho";
 
 // O carrinho e o último pedido ficam no próprio aparelho do cliente, por restaurante.
@@ -47,8 +47,12 @@ export function lerCarrinho(codigo: string, menu: SellableMenu): LinhaCarrinho[]
 }
 
 /** O carrinho da tela com o cardápio de agora: preços novos, e some o que saiu de venda ou esgotou. */
-export function atualizarCarrinho(linhas: LinhaCarrinho[], menu: SellableMenu): LinhaCarrinho[] {
-  return remontar(linhas.map(paraGuardar), menu);
+export function atualizarCarrinho(linhas: LinhaCarrinho[], menu: SellableMenu): { novas: LinhaCarrinho[]; sairam: string[] } {
+  const novas = remontar(linhas.map(paraGuardar), menu);
+  // remontar dá a cada linha a chave da posição de origem: serve para saber quais não voltaram.
+  const ficaram = new Set(novas.map((l) => l.chave));
+  const sairam = linhas.filter((_, i) => !ficaram.has(`g${i}`)).map((l) => l.produto.name);
+  return { novas, sairam: [...new Set(sairam)] };
 }
 
 function remontar(dados: LinhaGuardada[], menu: SellableMenu): LinhaCarrinho[] {
@@ -57,11 +61,14 @@ function remontar(dados: LinhaGuardada[], menu: SellableMenu): LinhaCarrinho[] {
   for (const [i, d] of dados.entries()) {
     const produto = produtos.find((p) => p.id === d?.produtoId);
     if (!produto || produto.soldOut || !Number.isInteger(d.quantidade) || d.quantidade < 1) continue;
+    const addonIds = (d.addonIds ?? []).filter((id) => produto.addons.some((a) => a.id === id && !a.soldOut));
+    // Acabou a opção de uma escolha obrigatória: a linha sai, e quem está comprando escolhe de novo.
+    if (wrongChoice(produto.groups, produto.addons, addonIds)) continue;
     linhas.push({
       chave: `g${i}`,
       produto,
       quantidade: d.quantidade,
-      addonIds: (d.addonIds ?? []).filter((id) => produto.addons.some((a) => a.id === id)),
+      addonIds,
       removidos: (d.removidos ?? []).filter((id) => produto.removable.some((r) => r.ingredientId === id)),
       obs: typeof d.obs === "string" ? d.obs : "",
     });

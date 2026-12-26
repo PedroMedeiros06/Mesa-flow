@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
-import { addressLines, formatMoney, PAYMENT_LABELS, type OrderStatus, type PublicOrder } from "@mesaflow/shared";
+import { addonLabel, addressLines, formatMoney, PAYMENT_LABELS, type OrderStatus, type PublicOrder } from "@mesaflow/shared";
 import { linkWhatsapp } from "@/lib/contato";
 import { ApiErro } from "@/lib/http";
 import { Aviso, Comanda, CorteComanda, Marca } from "@/ui/componentes";
@@ -143,7 +143,7 @@ export function AcompanharPedido() {
                 {i.quantity}× {i.name}
                 {(i.addons.length > 0 || i.removed.length > 0 || i.notes) && (
                   <span className="suave">
-                    {[...i.addons.map((a) => `+ ${a.name}`), ...i.removed.map((r) => `sem ${r.toLowerCase()}`), i.notes]
+                    {[...i.addons.map(addonLabel), ...i.removed.map((r) => `sem ${r.toLowerCase()}`), i.notes]
                       .filter(Boolean)
                       .join(", ")}
                   </span>

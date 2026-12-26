@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { ConflictException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { and, asc, between, desc, eq, isNull, min } from "drizzle-orm";
-import { WAITER_CALL_COOLDOWN_MS, type PublicTab, type TableCode, type WaiterCall } from "@mesaflow/shared";
+import { addonLabel, WAITER_CALL_COOLDOWN_MS, type PublicTab, type TableCode, type WaiterCall } from "@mesaflow/shared";
 import { DB, type Database } from "../../db/database.module.js";
 import { companies, tableCodes, tabEvents, tabs, waiterCalls } from "../../db/schema.js";
 import { TabsService } from "../tabs/tabs.service.js";
@@ -129,7 +129,7 @@ export class TableQrService {
               .map((i) => ({
                 name: i.name,
                 quantity: i.quantity,
-                addons: i.addons.map((a) => a.name),
+                addons: i.addons.map(addonLabel),
                 removed: i.removed,
                 totalCents: i.totalCents,
               })),

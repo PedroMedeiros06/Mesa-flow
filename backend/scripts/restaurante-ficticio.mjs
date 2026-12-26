@@ -35,7 +35,7 @@ const FUSO = "America/Sao_Paulo";
 // Da que depende para a que é dependida: as chaves "restrict" não deixam apagar tudo por cascata.
 const APAGAR = [
   s.waiterCalls, s.tabEvents, s.tabPayments, s.orderItems, s.orders, s.tabs, s.orderCounters, s.tableCodes,
-  s.stockMovements, s.productIngredients, s.productImages, s.productAddons, s.products, s.categories, s.ingredients,
+  s.stockMovements, s.productIngredients, s.productImages, s.productAddons, s.productChoiceGroups, s.products, s.categories, s.ingredients,
   s.deliveryAreas, s.invoices, s.subscriptionAddons, s.subscriptions,
 ];
 
@@ -140,6 +140,10 @@ export async function montar(db, storage, nomeModelo, codigo, log = console.log)
       ing[name] = (await api("POST", "/stock/ingredients", { name, unit, minStockMilli: minimo * 1000, initialStockMilli: inicial })).id;
     }
     const prod = {};
+    // [nome, preço em centavos, ingrediente que gasta, quanto]
+    const opcao = ([name, priceCents, gasta, quanto]) => ({
+      name, priceCents, ...(gasta && { ingredientId: ing[gasta], quantityMilli: Math.round(quanto * 1000) }),
+    });
     let fotos = 0;
     for (const [categoria, itens] of Object.entries(modelo.cardapio)) {
       const categoryId = (await api("POST", "/catalog/categories", { name: categoria })).id;
@@ -147,7 +151,11 @@ export async function montar(db, storage, nomeModelo, codigo, log = console.log)
         const p = await api("POST", "/catalog/products", {
           categoryId, name, description, priceCents,
           ...(extra.promo && { promoPriceCents: extra.promo }),
-          addons: (extra.addons ?? []).map(([n, c]) => ({ name: n, priceCents: c })),
+          groups: (extra.grupos ?? []).map(([n, min, max]) => ({ name: n, min, max })),
+          addons: [
+            ...(extra.grupos ?? []).flatMap(([, , , opcoes], group) => opcoes.map((o) => ({ ...opcao(o), group }))),
+            ...(extra.addons ?? []).map(opcao),
+          ],
           recipe: Object.entries(receita).map(([n, q]) => ({
             ingredientId: ing[n],
             quantityMilli: Math.round((Array.isArray(q) ? q[0] : q) * 1000),

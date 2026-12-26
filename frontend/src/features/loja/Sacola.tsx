@@ -15,7 +15,7 @@ import { ApiErro } from "@/lib/http";
 import { Aviso, Botao, Campo, CampoArea } from "@/ui/componentes";
 import { Icone } from "@/ui/Icone";
 import { resumoTaxas } from "../entrega/taxas";
-import { adicionaisDa, mudarQuantidade, paraPedido, totalLinha, type LinhaCarrinho } from "../pedidos/carrinho";
+import { escolhasDa, mudarQuantidade, paraPedido, totalLinha, type LinhaCarrinho } from "../pedidos/carrinho";
 import { Quantidade } from "../pedidos/Quantidade";
 import { apiLoja } from "./api";
 import { areaEscolhida, EnderecoEntrega, enderecoVazio, type EnderecoDigitado } from "./EnderecoEntrega";
@@ -403,7 +403,7 @@ const juntar = (nomes: string[]) => (nomes.length > 1 ? `${nomes.slice(0, -1).jo
 /** Adicionais, o que foi tirado e a observação de um item. */
 function Escolhas({ linha }: { linha: LinhaCarrinho }) {
   const textos = [
-    ...adicionaisDa(linha).map((a) => `+ ${a.name}`),
+    ...escolhasDa(linha),
     ...linha.removidos.map((r) => `sem ${linha.produto.removable.find((x) => x.ingredientId === r)?.name.toLowerCase() ?? ""}`),
     ...(linha.obs ? [`“${linha.obs}”`] : []),
   ];

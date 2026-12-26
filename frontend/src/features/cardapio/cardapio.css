@@ -135,10 +135,32 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 120px 40px;
   gap: 10px;
-  align-items: end;
+  align-items: start;
 }
+.adicional + .adicional {
+  padding-top: 12px;
+  border-top: 2px dashed var(--linha);
+}
+.grupo-escolha {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  background: var(--papel-2);
+  border-radius: var(--raio-md);
+}
+.grupo-escolha > .btn {
+  justify-self: start;
+}
+.grupo-topo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 84px 84px 40px;
+  gap: 10px;
+  align-items: start;
+}
+/* Desce o X para a altura do campo, abaixo do rótulo; assim um erro embaixo não o desloca. */
+.grupo-topo .icone-btn,
 .adicional .icone-btn {
-  margin-bottom: 4px;
+  margin-top: 30px;
 }
 .ficha-item {
   display: grid;
@@ -220,8 +242,22 @@
   .editor-grade {
     grid-template-columns: 1fr;
   }
+  .grupo-escolha {
+    padding: 10px;
+  }
+  /* Nome e estoque na linha inteira; preço ao lado do X. */
   .adicional {
-    grid-template-columns: minmax(0, 1fr) 96px 40px;
+    grid-template-columns: minmax(0, 1fr) 40px;
+  }
+  .adicional > .campo:first-child,
+  .adicional > .icone-btn + .campo {
+    grid-column: 1 / -1;
+  }
+  .grupo-topo {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px;
+  }
+  .grupo-topo > :first-child {
+    grid-column: 1 / -1;
   }
   .ficha-item {
     grid-template-columns: minmax(0, 1fr) 96px 40px;

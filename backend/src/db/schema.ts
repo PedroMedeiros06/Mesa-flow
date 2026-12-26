@@ -212,6 +212,33 @@ export const products = app
   )
   .enableRLS();
 
+// Escolhas do produto: "Proteína, escolha 1". As opções são linhas de product_addons com group_id.
+export const productChoiceGroups = app
+  .table(
+    "product_choice_groups",
+    {
+      id: uuid("id").primaryKey().defaultRandom(),
+      companyId: uuid("company_id").notNull(),
+      productId: uuid("product_id").notNull(),
+      name: text("name").notNull(),
+      min: integer("min").notNull(),
+      max: integer("max").notNull(),
+      position: integer("position").notNull().default(0),
+      ...timestamps,
+    },
+    (t) => [
+      foreignKey({
+        name: "product_choice_groups_product_fk",
+        columns: [t.companyId, t.productId],
+        foreignColumns: [products.companyId, products.id],
+      }).onDelete("cascade"),
+      // Alvo da chave de product_addons: a opção é sempre do mesmo produto do grupo.
+      unique("product_choice_groups_product_id").on(t.companyId, t.productId, t.id),
+      check("product_choice_groups_range", sql`${t.min} >= 0 and ${t.max} between 1 and 20 and ${t.min} <= ${t.max}`),
+    ],
+  )
+  .enableRLS();
+
 export const productAddons = app
   .table(
     "product_addons",
@@ -223,9 +250,26 @@ export const productAddons = app
       priceCents: integer("price_cents").notNull(),
       position: integer("position").notNull().default(0),
       active: boolean("active").notNull().default(true),
+      // null = adicional solto.
+      groupId: uuid("group_id"),
+      // O que sai do estoque quando esta opção é escolhida. Os dois juntos, ou nenhum.
+      ingredientId: uuid("ingredient_id"),
+      quantityMilli: integer("quantity_milli"),
       ...timestamps,
     },
     (t) => [
+      foreignKey({
+        name: "product_addons_group_fk",
+        columns: [t.companyId, t.productId, t.groupId],
+        foreignColumns: [productChoiceGroups.companyId, productChoiceGroups.productId, productChoiceGroups.id],
+      }).onDelete("cascade"),
+      foreignKey({
+        name: "product_addons_ingredient_fk",
+        columns: [t.companyId, t.ingredientId],
+        foreignColumns: [ingredients.companyId, ingredients.id],
+      }).onDelete("restrict"),
+      index("product_addons_ingredient").on(t.ingredientId),
+      check("product_addons_consumption", sql`(${t.ingredientId} is null) = (${t.quantityMilli} is null) and (${t.quantityMilli} is null or ${t.quantityMilli} > 0)`),
       foreignKey({
         name: "product_addons_product_fk",
         columns: [t.companyId, t.productId],
@@ -476,7 +520,7 @@ export const orderItems = app
       name: text("name").notNull(),
       quantity: integer("quantity").notNull(),
       unitPriceCents: integer("unit_price_cents").notNull(),
-      addons: jsonb("addons").$type<{ name: string; priceCents: number }[]>().notNull(),
+      addons: jsonb("addons").$type<{ name: string; priceCents: number; group?: string | null }[]>().notNull(),
       removed: jsonb("removed").$type<string[]>().notNull(),
       notes: text("notes").notNull().default(""),
       totalCents: integer("total_cents").notNull(),

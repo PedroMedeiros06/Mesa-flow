@@ -13,6 +13,8 @@ type Editor =
   | { tipo: "produto"; produto: Product | null; categoriaId?: string }
   | null;
 
+const soltos = (p: Product) => p.addons.filter((a) => a.groupId === null).length;
+
 export function Cardapio() {
   const [cardapio, setCardapio] = useState<Catalog | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -207,9 +209,14 @@ export function Cardapio() {
                               Fora de venda
                             </Etiqueta>
                           )}
-                          {p.addons.length > 0 && (
+                          {p.groups.length > 0 && (
                             <span className="suave">
-                              {p.addons.length} {p.addons.length === 1 ? "adicional" : "adicionais"}
+                              {p.groups.length} {p.groups.length === 1 ? "escolha" : "escolhas"}
+                            </span>
+                          )}
+                          {soltos(p) > 0 && (
+                            <span className="suave">
+                              {soltos(p)} {soltos(p) === 1 ? "adicional" : "adicionais"}
                             </span>
                           )}
                         </span>
