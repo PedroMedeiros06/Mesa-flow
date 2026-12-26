@@ -1,4 +1,4 @@
-# Fotos do restaurante fictício
+# Fotos dos restaurantes fictícios
 
 Todas com licença CC0 ou em domínio público: uso livre, inclusive comercial, sem crédito obrigatório. Cortadas para 1000 x 750.
 
@@ -22,3 +22,13 @@ Todas com licença CC0 ou em domínio público: uso livre, inclusive comercial, 
 | smash-duplo.jpg | CC0 | https://www.flickr.com/photos/7633518@N08/54115809974 |
 | torta-de-morango.jpg | CC0 | https://commons.wikimedia.org/wiki/File:Strawberry_cream_cake_-_Rawlab_2025-08-31.jpg |
 | veggie-da-horta.jpg | CC0 | https://www.rawpixel.com/image/5970790/healthy-vegetarian-burger |
+| marmitaria/carne-de-panela.jpg | CC0 | https://wordpress.org/photos/photo/7666a28fb2/ |
+| marmitaria/feijoada-completa.jpg | CC0 | https://commons.wikimedia.org/wiki/File:Feijoada_%C3%A0_brasileira_3.jpg |
+| marmitaria/frango-grelhado.jpg | CC0 | https://commons.wikimedia.org/wiki/File:Prato_com_arroz_e_feij%C3%A3o,_frango_grelhado,_batata_frita,_salada_e_ovo_frito_como_adicionais.jpg |
+| marmitaria/kit-5-marmitas-congeladas.jpg | CC0 | https://wordpress.org/photos/photo/5166a67dde/ |
+| marmitaria/lasanha-a-bolonhesa.jpg | CC0 | https://commons.wikimedia.org/wiki/File:Lasagna_Serving.jpg |
+| marmitaria/monte-a-sua-marmita.jpg | CC0 | https://wordpress.org/photos/photo/78163ef3f2/ |
+| marmitaria/omelete-com-legumes.jpg | Domínio público | https://commons.wikimedia.org/wiki/File:Eggs_omelette.jpg |
+| marmitaria/peixe-a-milanesa.jpg | CC0 | https://wordpress.org/photos/photo/6696a2734e/ |
+| marmitaria/pudim-de-leite.jpg | CC0 | https://wordpress.org/photos/photo/5536b0da1d/ |
+| marmitaria/suco-de-laranja.jpg | CC0 | https://stocksnap.io/photo/apple-orange-UR1JSQIAUN |
