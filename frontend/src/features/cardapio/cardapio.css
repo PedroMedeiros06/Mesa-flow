@@ -226,6 +226,12 @@
   padding-bottom: 10px;
   border-bottom: 2px dashed var(--linha);
 }
+.ficha-item > .campo,
+.adicional .campo {
+  min-width: 0;
+  /* Nome longo encolhe com reticências em vez de empurrar o X. */
+  grid-template-columns: minmax(0, 1fr);
+}
 .ficha-item .icone-btn {
   margin-bottom: 4px;
 }
