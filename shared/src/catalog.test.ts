@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addonLabel, choiceHint, productInputSchema, wrongChoice } from "./catalog.js";
+import { addonLabel, cheapestSize, choiceHint, productInputSchema, wrongChoice } from "./catalog.js";
 
 const produto = (extra: object) => ({ categoryId: "11111111-1111-4111-8111-111111111111", name: "Marmita", priceCents: 2000, ...extra });
 const erros = (extra: object) => {
@@ -49,6 +49,21 @@ describe("escolhas do produto", () => {
     const ingredientId = "22222222-2222-4222-8222-222222222222";
     expect(erros({ addons: [{ name: "Bacon", priceCents: 0, ingredientId }] })).toEqual(["addons.0.quantityMilli"]);
     expect(erros({ addons: [{ name: "Bacon", priceCents: 0, ingredientId, quantityMilli: 50 }] })).toEqual([]);
+  });
+
+  it("tamanhos: dois ou mais, nomes diferentes e listas do mesmo comprimento", () => {
+    const sizes = [{ name: "Média", priceCents: 5000 }, { name: "Grande", priceCents: 6000, promoPriceCents: 5500 }];
+    const ingredientId = "22222222-2222-4222-8222-222222222222";
+    const recipe = (sizeQuantities: number[]) => [{ ingredientId, quantityMilli: 1, sizeQuantities }];
+    expect(erros({ sizes, recipe: recipe([300, 450]) })).toEqual([]);
+    expect(erros({ sizes, recipe: recipe([0, 450]) })).toEqual([]);
+    expect(erros({ sizes: sizes.slice(0, 1) })).toEqual(["sizes"]);
+    expect(erros({ sizes: [sizes[0], { name: "média", priceCents: 1 }] })).toEqual(["sizes.1.name"]);
+    expect(erros({ sizes: [sizes[0], { ...sizes[1], promoPriceCents: 6000 }] })).toEqual(["sizes.1.promoPriceCents"]);
+    expect(erros({ sizes, recipe: recipe([300]) })).toEqual(["recipe.0.sizeQuantities"]);
+    expect(erros({ sizes, recipe: recipe([0, 0]) })).toEqual(["recipe.0.sizeQuantities"]);
+    expect(erros({ sizes, addons: [{ name: "Bacon", priceCents: 0, sizeValues: [{ priceCents: 1 }] }] })).toEqual(["addons.0.sizeValues"]);
+    expect(cheapestSize([{ priceCents: 6000, promoPriceCents: 4000 }, { priceCents: 5000, promoPriceCents: null }])?.priceCents).toBe(6000);
   });
 
   it("mostra a escolha com o nome do grupo", () => {

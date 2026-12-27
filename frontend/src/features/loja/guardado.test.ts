@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { SellableMenu, SellableProduct } from "@mesaflow/shared";
-import { escolhasDa, precoUnitario, type LinhaCarrinho } from "../pedidos/carrinho";
+import { escolhasDa, nomeDaLinha, precoUnitario, type LinhaCarrinho } from "../pedidos/carrinho";
 import { atualizarCarrinho } from "./guardado";
 
-const opcao = (id: string, groupId: string | null, soldOut = false) => ({ id, name: id, priceCents: 0, groupId, soldOut });
+const opcao = (id: string, groupId: string | null, soldOut = false) => ({ id, name: id, priceCents: 0, groupId, soldOut, bySize: null });
 const marmita: SellableProduct = {
-  id: "m", name: "Marmita", description: "", priceCents: 2000, promoPriceCents: null, imageUrl: null, removable: [], soldOut: false,
+  id: "m", name: "Marmita", description: "", priceCents: 2000, promoPriceCents: null, imageUrl: null, removable: [], sizes: [], soldOut: false,
   groups: [{ id: "g", name: "Proteína", min: 1, max: 1, repeat: false }],
   addons: [opcao("Frango", "g"), opcao("Carne", "g"), opcao("Ovo", null)],
 };
 const menu = (p: SellableProduct): SellableMenu => ({ categories: [{ id: "c", name: "C", products: [p] }] });
-const linha = (chave: string, ...addonIds: string[]): LinhaCarrinho => ({ chave, produto: marmita, quantidade: 1, addonIds, removidos: [], obs: "" });
+const linha = (chave: string, ...addonIds: string[]): LinhaCarrinho => ({ chave, produto: marmita, quantidade: 1, tamanhoId: null, addonIds, removidos: [], obs: "" });
 
 describe("sacola quando o cardápio muda", () => {
   it("sem mudança, tudo fica", () => {
@@ -44,6 +44,20 @@ describe("sacola quando o cardápio muda", () => {
     expect(escolhasDa(l)).toEqual(["Sabor: Frango", "Sabor: 2× Carne"]);
     expect(precoUnitario(l)).toBe(2200);
     expect(atualizarCarrinho([l], menu(kit)).novas[0]!.addonIds).toEqual(["Carne", "Frango", "Carne"]);
+  });
+
+  it("tamanho: cobra o dele, com o adicional daquele tamanho, e sai com aviso quando acaba", () => {
+    const tam = (id: string, priceCents: number, soldOut = false) => ({ id, name: id, priceCents, promoPriceCents: null, soldOut });
+    const pizza = {
+      ...marmita, name: "Pizza", groups: [], sizes: [tam("Média", 4000), tam("Grande", 6000)],
+      addons: [{ ...opcao("Bacon", null), priceCents: 500, bySize: { Média: { priceCents: 500, soldOut: false }, Grande: { priceCents: 900, soldOut: false } } }],
+    };
+    const l = { ...linha("a", "Bacon"), produto: pizza, tamanhoId: "Grande" };
+    expect(precoUnitario(l)).toBe(6900);
+    expect(nomeDaLinha(l)).toBe("Pizza (Grande)");
+    expect(atualizarCarrinho([l], menu(pizza)).novas[0]!.tamanhoId).toBe("Grande");
+    const semGrande = { ...pizza, sizes: [tam("Média", 4000), tam("Grande", 6000, true)] };
+    expect(atualizarCarrinho([l], menu(semGrande))).toEqual({ novas: [], avisos: ["Pizza (Grande) acabou e saiu da sacola. Escolha outro tamanho."] });
   });
 
   it("escolha aparece com o grupo; adicional, com o sinal de mais", () => {

@@ -13,14 +13,20 @@ const ingredientes = {
   "Pudim (fatia)": ["un", 12, 4],
 };
 
-const BASE = { "Embalagem de marmita": 1, Arroz: 0.2, Feijão: [0.12, true], Salada: [0.05, true] };
-const TAMANHO = ["Tamanho", 1, 1, [["Normal", 0], ["Grande (900 g)", 700, "Arroz", 0.1]]];
+
 // O mesmo sabor pode repetir: 2 de frango e 3 de carne.
 const SABORES = (n) => ["Sabor", n, n, [
   ["Frango grelhado", 0, "Frango grelhado (porção)", 1], ["Carne de panela", 0, "Carne de panela (porção)", 1],
   ["Estrogonofe de frango", 0, "Estrogonofe (porção)", 1], ["Omelete com legumes", 0, "Omelete (porção)", 1],
 ], true];
-const casa = { grupos: [TAMANHO], addons: [["Ovo frito", 250], ["Farofa extra", 300, "Farofa", 0.05], ["Batata frita", 600, "Batata frita", 0.15]] };
+// A grande leva mais arroz e feijão e uma porção e meia do prato.
+const ARROZ = { por: [0.2, 0.3] };
+const PORCAO = { por: [1, 1.5] };
+const BASE = { "Embalagem de marmita": 1, Arroz: ARROZ, Feijão: { por: [0.12, 0.18], tirar: true }, Salada: [0.05, true] };
+const casa = (preco, promo = null) => ({
+  tamanhos: [["Normal", preco, promo], ["Grande", preco + 700]],
+  addons: [["Ovo frito", 250], ["Farofa", 300, "Farofa", 0.05], ["Batata frita", [600, 800], "Batata frita", [0.15, 0.2]]],
+});
 
 // Um produto por dia da semana (domingo a sábado). Só o de hoje aparece. Domingo não abre; as vendas de exemplo usam o de sábado.
 const DO_DIA = [null, "Virado à paulista", "Bife à rolê", "Feijoada completa", "Macarronada com frango", "Peixe à milanesa", "Feijoada completa"];
@@ -29,25 +35,24 @@ const pratoDoDia = (semana) => DO_DIA[semana] ?? DO_DIA[6];
 
 const cardapio = {
   "Prato do dia": [
-    ["Virado à paulista", "Tutu, bisteca, couve, ovo e banana à milanesa. 700 g.", 2490, { "Embalagem de marmita": 1, "Virado à paulista (porção)": 1, Arroz: 0.2 }, casa],
-    ["Bife à rolê", "Bife recheado com cenoura e bacon, purê e arroz. 700 g.", 2490, { "Embalagem de marmita": 1, "Bife à rolê (porção)": 1, Arroz: 0.2 }, casa],
-    ["Feijoada completa", "Com arroz, couve, farofa e laranja. 800 g.", 2990, { "Embalagem de marmita": 1, "Feijoada (porção)": 1, Arroz: 0.2, Farofa: [0.05, true] }, casa],
-    ["Macarronada com frango", "Espaguete ao sugo com frango assado. 700 g.", 2290, { "Embalagem de marmita": 1, "Macarronada (porção)": 1 }, casa],
-    ["Peixe à milanesa", "Filé empanado, arroz, purê e salada. 700 g.", 2690, { "Embalagem de marmita": 1, "Peixe à milanesa (porção)": 1, Arroz: 0.2, Salada: [0.05, true] }, casa],
+    ["Virado à paulista", "Tutu, bisteca, couve, ovo e banana à milanesa. 700 g.", 0, { "Embalagem de marmita": 1, "Virado à paulista (porção)": PORCAO, Arroz: ARROZ }, casa(2490)],
+    ["Bife à rolê", "Bife recheado com cenoura e bacon, purê e arroz. 700 g.", 0, { "Embalagem de marmita": 1, "Bife à rolê (porção)": PORCAO, Arroz: ARROZ }, casa(2490)],
+    ["Feijoada completa", "Com arroz, couve, farofa e laranja. 800 g.", 0, { "Embalagem de marmita": 1, "Feijoada (porção)": PORCAO, Arroz: ARROZ, Farofa: [0.05, true] }, casa(2990)],
+    ["Macarronada com frango", "Espaguete ao sugo com frango assado. 700 g.", 0, { "Embalagem de marmita": 1, "Macarronada (porção)": PORCAO }, casa(2290)],
+    ["Peixe à milanesa", "Filé empanado, arroz, purê e salada. 700 g.", 0, { "Embalagem de marmita": 1, "Peixe à milanesa (porção)": PORCAO, Arroz: ARROZ, Salada: [0.05, true] }, casa(2690)],
   ],
   Marmitas: [
-    ["Frango grelhado", "Filé de frango, arroz, feijão e salada. 600 g.", 2190, { ...BASE, "Frango grelhado (porção)": 1 }, { promo: 1990, ...casa }],
-    ["Carne de panela", "Carne macia com batata e cenoura, arroz e feijão. 600 g.", 2490, { ...BASE, "Carne de panela (porção)": 1 }, casa],
-    ["Estrogonofe de frango", "Com arroz e batata palha. 600 g.", 2390, { "Embalagem de marmita": 1, "Estrogonofe (porção)": 1, Arroz: 0.2 }, casa],
-    ["Parmegiana de frango", "Molho de tomate e muçarela, arroz e batata frita. 700 g.", 2890, { "Embalagem de marmita": 1, "Parmegiana (porção)": 1, Arroz: 0.2, "Batata frita": 0.1 }, casa],
+    ["Frango grelhado", "Filé de frango, arroz, feijão e salada. 600 g.", 0, { ...BASE, "Frango grelhado (porção)": PORCAO }, casa(2190, 1990)],
+    ["Carne de panela", "Carne macia com batata e cenoura, arroz e feijão. 600 g.", 0, { ...BASE, "Carne de panela (porção)": PORCAO }, casa(2490)],
+    ["Estrogonofe de frango", "Com arroz e batata palha. 600 g.", 0, { "Embalagem de marmita": 1, "Estrogonofe (porção)": PORCAO, Arroz: ARROZ }, casa(2390)],
+    ["Parmegiana de frango", "Molho de tomate e muçarela, arroz e batata frita. 700 g.", 0, { "Embalagem de marmita": 1, "Parmegiana (porção)": PORCAO, Arroz: ARROZ, "Batata frita": 0.1 }, casa(2890)],
     // Zerada: mostra o prato esgotado no meio do almoço.
     ["Lasanha à bolonhesa", "Fatia de 400 g, com salada à parte.", 2690, { "Embalagem de marmita": 1, "Lasanha (porção)": 1, Salada: [0.05, true] }, {}],
     ["Omelete com legumes", "Vegetariana: três ovos, legumes, arroz integral e salada. 500 g.", 1990, { "Embalagem de marmita": 1, "Omelete (porção)": 1, Legumes: [0.08, true], Salada: [0.05, true] }, {}],
   ],
   "Monte a sua": [
-    ["Monte a sua marmita", "Você escolhe a proteína e os acompanhamentos. Vai com arroz e feijão. 600 g.", 2290, { "Embalagem de marmita": 1, Arroz: 0.2, Feijão: [0.12, true] },
-      { grupos: [
-        TAMANHO,
+    ["Monte a sua marmita", "Você escolhe a proteína e os acompanhamentos. Vai com arroz e feijão. 600 g.", 0, { "Embalagem de marmita": 1, Arroz: ARROZ, Feijão: { por: [0.12, 0.18], tirar: true } },
+      { tamanhos: [["Normal", 2290], ["Grande", 2990]], grupos: [
         ["Proteína", 1, 1, [
           ["Frango grelhado", 0, "Frango grelhado (porção)", 1], ["Carne de panela", 200, "Carne de panela (porção)", 1],
           ["Omelete", 0, "Omelete (porção)", 1], ["Lasanha", 300, "Lasanha (porção)", 1],
@@ -95,12 +100,12 @@ async function agora({ api, ing, prod, item, vender, avancar, online, para, sair
     await avancar((await vender(itens, { customerName: nome })).id, "entregue");
   }
   await avancar((await vender([item("Carne de panela", 1, sem("Feijão")), item("Refrigerante")], { customerName: "Gustavo", paymentMethod: "debito" })).id, "preparo");
-  await online("Luciana", "pix", [item(dia, 1, extra(dia, "Grande (900 g)"))], { notes: "Retiro às 12h15" });
+  await online("Luciana", "pix", [item(dia, 1, { tamanho: "Grande" })], { notes: "Retiro às 12h15" });
   // Pedido de empresa: muitos itens, cada um de um jeito.
   await online("Sérgio", "credito", [
     item("Frango grelhado", 3), item("Frango grelhado", 2, sem("Salada")), item("Carne de panela", 2, extra("Carne de panela", "Ovo frito")), item(dia, 3), item("Refrigerante", 6),
   ], { ...para("Tatuapé", "Rua Tuiuti", "2100", { complement: "sala 54", reference: "deixar na portaria" }), notes: "Nota no nome da empresa" });
-  await online("Tatiane", "pix", [item("Monte a sua marmita", 1, extra("Monte a sua marmita", "Normal", "Carne de panela", "Legumes", "Farofa"))], para("Mooca", "Rua da Mooca", "1500", { complement: "apto 32" }));
+  await online("Tatiane", "pix", [item("Monte a sua marmita", 1, extra("Monte a sua marmita", "Carne de panela", "Legumes", "Farofa"))], para("Mooca", "Rua da Mooca", "1500", { complement: "apto 32" }));
   const pronto = await online("Eduardo", "dinheiro", [item(dia), item("Água mineral")], { receivedCents: 5000, ...para("Belém", "Rua Belém", "88") });
   await avancar(pronto.id, "pronto");
   for (const [nome, bairro, rua, numero, itens] of [
@@ -113,7 +118,7 @@ async function agora({ api, ing, prod, item, vender, avancar, online, para, sair
   for (const { id, images, groups, addons, ...p } of categories.find((c) => c.name === "Prato do dia").products) {
     await api("PATCH", `/catalog/products/${id}`, {
       ...p, groups, weekdays: DO_DIA.flatMap((nome, d) => (nome === p.name ? [d] : [])),
-      recipe: p.recipe.map(({ ingredientId, quantityMilli, removable }) => ({ ingredientId, quantityMilli, removable })),
+      recipe: p.recipe.map(({ ingredientId, quantityMilli, removable, sizeQuantities }) => ({ ingredientId, quantityMilli, removable, sizeQuantities })),
       addons: addons.map(({ groupId, ...a }) => ({ ...a, group: groupId && groups.findIndex((g) => g.id === groupId) })),
     });
   }

@@ -15,7 +15,7 @@ import { ApiErro } from "@/lib/http";
 import { Aviso, Botao, Campo, CampoArea } from "@/ui/componentes";
 import { Icone } from "@/ui/Icone";
 import { resumoTaxas } from "../entrega/taxas";
-import { escolhasDa, mudarQuantidade, paraPedido, totalLinha, type LinhaCarrinho } from "../pedidos/carrinho";
+import { escolhasDa, nomeDaLinha, mudarQuantidade, paraPedido, totalLinha, type LinhaCarrinho } from "../pedidos/carrinho";
 import { Quantidade } from "../pedidos/Quantidade";
 import { apiLoja } from "./api";
 import { areaEscolhida, EnderecoEntrega, enderecoVazio, type EnderecoDigitado } from "./EnderecoEntrega";
@@ -201,10 +201,10 @@ export function Sacola({
                       </span>
                     )}
                     <div className="sacola-item">
-                      <strong>{l.produto.name}</strong>
+                      <strong>{nomeDaLinha(l)}</strong>
                       <Escolhas linha={l} />
                       <div className="sacola-item-base">
-                        <Quantidade valor={l.quantidade} nome={l.produto.name} aoMudar={(q) => mudarItens(l.chave, q)} />
+                        <Quantidade valor={l.quantidade} nome={nomeDaLinha(l)} aoMudar={(q) => mudarItens(l.chave, q)} />
                         <strong className="num">{formatMoney(totalLinha(l))}</strong>
                       </div>
                     </div>

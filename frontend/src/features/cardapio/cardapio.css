@@ -147,9 +147,50 @@
 }
 .adicional {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 120px 40px;
+  gap: 8px;
+}
+.adicional-linha,
+.tamanho {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px 110px 40px;
   gap: 10px;
   align-items: start;
+}
+.adicional-linha.adicional-sem-gasto {
+  grid-template-columns: minmax(0, 1fr) 110px 40px;
+}
+.adicional-linha.adicional-so-nome {
+  grid-template-columns: minmax(0, 1fr) 40px;
+}
+.adicional-tamanho {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px 110px 40px;
+  gap: 10px;
+  align-items: end;
+}
+.adicional-tamanho.adicional-sem-gasto {
+  grid-template-columns: minmax(0, 1fr) 110px 40px;
+}
+.adicional-tamanho > strong {
+  align-self: center;
+  padding-top: 24px;
+  text-align: right;
+}
+.adicional-pe {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  font-size: var(--t-sm);
+}
+.ficha-quantos {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 10px;
+}
+.ficha-item.ficha-tamanhos {
+  grid-template-columns: minmax(0, 1fr) 40px;
 }
 .adicional + .adicional {
   padding-top: 12px;
@@ -173,6 +214,7 @@
 }
 /* Desce o X para a altura do campo, abaixo do rótulo; assim um erro embaixo não o desloca. */
 .grupo-topo .icone-btn,
+.tamanho .icone-btn,
 .adicional .icone-btn {
   margin-top: 30px;
 }
@@ -259,13 +301,28 @@
   .grupo-escolha {
     padding: 10px;
   }
-  /* Nome e estoque na linha inteira; preço ao lado do X. */
-  .adicional {
+  /* Nome na linha inteira; quantidade e preço embaixo, ao lado do X. */
+  .adicional-linha,
+  .tamanho {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px;
+  }
+  .adicional-linha.adicional-sem-gasto {
     grid-template-columns: minmax(0, 1fr) 40px;
   }
-  .adicional > .campo:first-child,
-  .adicional > .icone-btn + .campo {
+  .adicional-linha:not(.adicional-so-nome) > .campo:first-child,
+  .tamanho > .campo:first-child,
+  .adicional-tamanho > strong {
     grid-column: 1 / -1;
+  }
+  .adicional-tamanho {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .adicional-tamanho.adicional-sem-gasto {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .adicional-tamanho > strong {
+    padding-top: 0;
+    text-align: left;
   }
   .grupo-topo {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px;

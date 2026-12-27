@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { formatMoney, type SellableProduct, type Storefront, openingAt } from "@mesaflow/shared";
+import { formatMoney, type SellableProduct, type Storefront, openingAt, currentPrice } from "@mesaflow/shared";
 import { linkMapa, linkWhatsapp } from "@/lib/contato";
 import { ApiErro } from "@/lib/http";
 import { Aviso, Etiqueta, Marca } from "@/ui/componentes";
@@ -17,6 +17,14 @@ import "../pedidos/pedidos.css";
 import "./loja.css";
 
 function Preco({ p }: { p: SellableProduct }) {
+  if (p.sizes.length > 0) {
+    return (
+      <span className="num">
+        <span className="suave">a partir de </span>
+        <strong>{formatMoney(currentPrice(p))}</strong>
+      </span>
+    );
+  }
   if (p.promoPriceCents === null) return <strong className="num">{formatMoney(p.priceCents)}</strong>;
   return (
     <span className="num">
@@ -252,7 +260,7 @@ export function Loja() {
     qtdDe: (id) => linhas.reduce((s, l) => s + (l.produto.id === id ? l.quantidade : 0), 0),
     aoAbrir: setEscolhendo,
     aoSomar: (p) =>
-      temEscolhas(p) ? setEscolhendo(p) : porNoCarrinho({ produto: p, quantidade: 1, addonIds: [], removidos: [], obs: "" }),
+      temEscolhas(p) ? setEscolhendo(p) : porNoCarrinho({ produto: p, quantidade: 1, tamanhoId: null, addonIds: [], removidos: [], obs: "" }),
   };
 
   return (

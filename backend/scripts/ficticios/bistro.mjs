@@ -9,6 +9,14 @@ const ingredientes = {
   Limão: ["kg", 4, 1], Morango: ["kg", 0, 1],
 };
 
+// Pizza em três tamanhos: preço, massa, recheio e adicional mudam juntos. A massa conta em bolas de 300 g.
+const massa = { por: [0.7, 1, 1.5] };
+const molho = { por: [0.08, 0.12, 0.18] };
+const pizza = (broto) => ({
+  tamanhos: [["Broto", broto], ["Média", broto + 1700], ["Grande", broto + 2900]],
+  addons: [["Bacon", [500, 700, 900], "Bacon", [0.1, 0.2, 0.3]], ["Borda recheada", [800, 1000, 1200], "Queijo muçarela", [0.1, 0.15, 0.2]], ["Orégano", 0]],
+});
+
 // categoria: [nome, descrição, preço, receita {ingrediente: quantidade ou [quantidade, pode tirar]}, extras]
 const cardapio = {
   Hambúrgueres: [
@@ -25,12 +33,12 @@ const cardapio = {
       { "Pão brioche": 1, "Hambúrguer de grão-de-bico": 1, Alface: [0.03, true], Tomate: [0.04, true] }],
   ],
   Pizzas: [
-    ["Margherita", "Molho de tomate, muçarela, tomate e manjericão fresco. 8 fatias.", 5690,
-      { "Massa de pizza": 1, "Molho de tomate": 0.12, "Queijo muçarela": 0.25, Tomate: [0.1, true] }],
-    ["Calabresa", "Calabresa fatiada, cebola roxa e azeitonas. 8 fatias.", 5890,
-      { "Massa de pizza": 1, "Molho de tomate": 0.12, "Queijo muçarela": 0.15, Calabresa: 0.15, "Cebola roxa": [0.05, true] }],
-    ["Quatro Queijos", "Muçarela, gorgonzola, parmesão e catupiry. 8 fatias.", 6490,
-      { "Massa de pizza": 1, "Molho de tomate": 0.1, "Queijo muçarela": 0.2, "Queijo gorgonzola": 0.08 }],
+    ["Margherita", "Molho de tomate, muçarela, tomate e manjericão fresco.", 0,
+      { "Massa de pizza": massa, "Molho de tomate": molho, "Queijo muçarela": { por: [0.15, 0.25, 0.38] }, Tomate: { por: [0.06, 0.1, 0.15], tirar: true } }, pizza(3990)],
+    ["Calabresa", "Calabresa fatiada, cebola roxa e azeitonas.", 0,
+      { "Massa de pizza": massa, "Molho de tomate": molho, "Queijo muçarela": { por: [0.1, 0.15, 0.23] }, Calabresa: { por: [0.1, 0.15, 0.23] }, "Cebola roxa": { por: [0.03, 0.05, 0.08], tirar: true } }, pizza(4190)],
+    ["Quatro Queijos", "Muçarela, gorgonzola, parmesão e catupiry.", 0,
+      { "Massa de pizza": massa, "Molho de tomate": molho, "Queijo muçarela": { por: [0.12, 0.2, 0.3] }, "Queijo gorgonzola": { por: [0.05, 0.08, 0.12] } }, pizza(4790)],
   ],
   Porções: [
     ["Fritas rústicas", "Batata com casca, alecrim e páprica. Serve duas pessoas.", 2690, { Batata: 0.4 },

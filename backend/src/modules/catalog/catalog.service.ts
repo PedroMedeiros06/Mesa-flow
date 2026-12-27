@@ -9,6 +9,7 @@ import {
 } from "@nestjs/common";
 import { and, asc, count, eq, inArray, max } from "drizzle-orm";
 import {
+  cheapestSize,
   MAX_PRODUCT_IMAGES,
   type Catalog,
   type IngredientOption,
@@ -26,6 +27,7 @@ import {
   productImages,
   productIngredients,
   products,
+  productSizes,
 } from "../../db/schema.js";
 import { detectImageType, StorageClient } from "../../storage/storage.client.js";
 import { PlanLimitsService } from "../plan-limits/plan-limits.service.js";
@@ -40,6 +42,16 @@ function pgCode(erro: unknown): string | undefined {
 }
 
 const naoEncontrado = (o: string) => new NotFoundException({ statusCode: 404, message: `${o} não encontrado.` });
+
+/** Lista na ordem dos tamanhos vira um objeto pelo id de cada um. */
+const porTamanho = <T>(ids: string[], valores: T[] | null) =>
+  ids.length && valores ? Object.fromEntries(ids.map((id, i) => [id, valores[i]!])) : null;
+
+/** Com tamanhos, o preço do produto é o do mais barato. */
+const precoDoProduto = ({ sizes, priceCents, promoPriceCents }: ProductData) => {
+  const t = cheapestSize(sizes) ?? { priceCents, promoPriceCents };
+  return { priceCents: t.priceCents, promoPriceCents: t.promoPriceCents };
+};
 
 /**
  * Cardápio do restaurante. Toda consulta filtra por company_id, que vem sempre da sessão.
@@ -62,15 +74,16 @@ export class CatalogService {
 
   async catalog(companyId: string): Promise<Catalog> {
     const db = this.conn;
-    const [cats, prods, addons, grupos, imgs, receita] = await Promise.all([
+    const [cats, prods, addons, grupos, tamanhos, imgs, receita] = await Promise.all([
       db.select().from(categories).where(eq(categories.companyId, companyId)).orderBy(asc(categories.position), asc(categories.name)),
       db.select().from(products).where(eq(products.companyId, companyId)).orderBy(asc(products.position), asc(products.name)),
       db.select().from(productAddons).where(eq(productAddons.companyId, companyId)).orderBy(asc(productAddons.position)),
       db.select().from(productChoiceGroups).where(eq(productChoiceGroups.companyId, companyId)).orderBy(asc(productChoiceGroups.position)),
+      db.select().from(productSizes).where(eq(productSizes.companyId, companyId)).orderBy(asc(productSizes.position)),
       db.select().from(productImages).where(eq(productImages.companyId, companyId)).orderBy(asc(productImages.position), asc(productImages.createdAt)),
       this.receitas(db, companyId),
     ]);
-    const montados = this.montarProdutos(prods, addons, grupos, imgs, receita);
+    const montados = this.montarProdutos(prods, addons, grupos, tamanhos, imgs, receita);
     return {
       categories: cats.map((c) => ({
         id: c.id,
@@ -87,23 +100,27 @@ export class CatalogService {
       .from(products)
       .where(and(eq(products.companyId, companyId), eq(products.id, productId)));
     if (!prod) throw naoEncontrado("Produto");
-    const [addons, grupos, imgs, receita] = await Promise.all([
+    const [addons, grupos, tamanhos, imgs, receita] = await Promise.all([
       db.select().from(productAddons).where(and(eq(productAddons.companyId, companyId), eq(productAddons.productId, productId))).orderBy(asc(productAddons.position)),
       db.select().from(productChoiceGroups).where(and(eq(productChoiceGroups.companyId, companyId), eq(productChoiceGroups.productId, productId))).orderBy(asc(productChoiceGroups.position)),
+      db.select().from(productSizes).where(and(eq(productSizes.companyId, companyId), eq(productSizes.productId, productId))).orderBy(asc(productSizes.position)),
       db.select().from(productImages).where(and(eq(productImages.companyId, companyId), eq(productImages.productId, productId))).orderBy(asc(productImages.position), asc(productImages.createdAt)),
       this.receitas(db, companyId, productId),
     ]);
-    return this.montarProdutos([prod], addons, grupos, imgs, receita)[0]!;
+    return this.montarProdutos([prod], addons, grupos, tamanhos, imgs, receita)[0]!;
   }
 
   private montarProdutos(
     prods: (typeof products.$inferSelect)[],
     addons: (typeof productAddons.$inferSelect)[],
     grupos: (typeof productChoiceGroups.$inferSelect)[],
+    tamanhos: (typeof productSizes.$inferSelect)[],
     imgs: (typeof productImages.$inferSelect)[],
     receita: Awaited<ReturnType<CatalogService["receitas"]>>,
   ): Product[] {
-    return prods.map((p) => ({
+    return prods.map((p) => {
+      const doProduto = tamanhos.filter((t) => t.productId === p.id);
+      return {
       id: p.id,
       categoryId: p.categoryId,
       name: p.name,
@@ -112,15 +129,23 @@ export class CatalogService {
       promoPriceCents: p.promoPriceCents,
       active: p.active,
       weekdays: p.weekdays,
+      sizes: doProduto.map(({ id, name, priceCents, promoPriceCents }) => ({ id, name, priceCents, promoPriceCents })),
       addons: addons
         .filter((a) => a.productId === p.id)
-        .map(({ id, name, priceCents, active, groupId, ingredientId, quantityMilli }) => ({ id, name, priceCents, active, groupId, ingredientId, quantityMilli })),
+        .map(({ id, name, priceCents, active, groupId, ingredientId, quantityMilli, sizeValues }) => ({
+          id, name, priceCents, active, groupId, ingredientId, quantityMilli,
+          sizeValues: sizeValues && doProduto.length ? doProduto.map((t) => sizeValues[t.id] ?? { priceCents, quantityMilli }) : null,
+        })),
       groups: grupos.filter((g) => g.productId === p.id).map(({ id, name, min, max, repeat }) => ({ id, name, min, max, repeat })),
       images: imgs.filter((i) => i.productId === p.id).map((i) => ({ id: i.id, url: this.storage.publicUrl(i.path) })),
       recipe: receita
         .filter((r) => r.productId === p.id)
-        .map(({ ingredientId, name, unit, quantityMilli, removable }) => ({ ingredientId, name, unit, quantityMilli, removable })),
-    }));
+        .map(({ ingredientId, name, unit, quantityMilli, removable, sizeQuantities }) => ({
+          ingredientId, name, unit, quantityMilli, removable,
+          sizeQuantities: sizeQuantities && doProduto.length ? doProduto.map((t) => sizeQuantities[t.id] ?? quantityMilli) : null,
+        })),
+      };
+    });
   }
 
   /** Ficha técnica com nome e unidade do ingrediente. */
@@ -133,6 +158,7 @@ export class CatalogService {
         unit: ingredients.unit,
         quantityMilli: productIngredients.quantityMilli,
         removable: productIngredients.removable,
+        sizeQuantities: productIngredients.sizeQuantities,
       })
       .from(productIngredients)
       .innerJoin(ingredients, eq(ingredients.id, productIngredients.ingredientId))
@@ -232,15 +258,15 @@ export class CatalogService {
           categoryId: data.categoryId,
           name: data.name,
           description: data.description,
-          priceCents: data.priceCents,
-          promoPriceCents: data.promoPriceCents,
+          ...precoDoProduto(data),
           weekdays: data.weekdays,
           active: data.active,
           position: await this.proximaPosicao(tx, companyId, data.categoryId),
         })
         .returning({ id: products.id });
-      await this.gravarAdicionais(tx, companyId, prod!.id, data);
-      if (data.recipe) await this.gravarReceita(tx, companyId, prod!.id, data.recipe);
+      const tamanhos = await this.gravarTamanhos(tx, companyId, prod!.id, data.sizes);
+      await this.gravarAdicionais(tx, companyId, prod!.id, data, tamanhos);
+      if (data.recipe) await this.gravarReceita(tx, companyId, prod!.id, data.recipe, tamanhos);
       return this.product(companyId, prod!.id, tx);
     });
   }
@@ -261,20 +287,20 @@ export class CatalogService {
           categoryId: data.categoryId,
           name: data.name,
           description: data.description,
-          priceCents: data.priceCents,
-          promoPriceCents: data.promoPriceCents,
+          ...precoDoProduto(data),
           weekdays: data.weekdays,
           active: data.active,
           // Ao trocar de categoria, o produto vai para o fim da nova.
           ...(mudouCategoria ? { position: await this.proximaPosicao(tx, companyId, data.categoryId) } : {}),
         })
         .where(and(eq(products.companyId, companyId), eq(products.id, id)));
-      await this.gravarAdicionais(tx, companyId, id, data);
+      const tamanhos = await this.gravarTamanhos(tx, companyId, id, data.sizes);
+      await this.gravarAdicionais(tx, companyId, id, data, tamanhos);
       if (data.recipe) {
         await tx
           .delete(productIngredients)
           .where(and(eq(productIngredients.companyId, companyId), eq(productIngredients.productId, id)));
-        await this.gravarReceita(tx, companyId, id, data.recipe);
+        await this.gravarReceita(tx, companyId, id, data.recipe, tamanhos);
       }
       return this.product(companyId, id, tx);
     });
@@ -387,11 +413,29 @@ export class CatalogService {
     return (ultima ?? -1) + 1;
   }
 
+  /** Deixa os tamanhos iguais aos enviados, mantendo o id dos que já existiam. Devolve os ids na ordem. */
+  private async gravarTamanhos(tx: Transaction, companyId: string, productId: string, sizes: ProductData["sizes"]): Promise<string[]> {
+    const doProduto = and(eq(productSizes.companyId, companyId), eq(productSizes.productId, productId));
+    const antes = new Set((await tx.select({ id: productSizes.id }).from(productSizes).where(doProduto)).map((t) => t.id));
+    const ids: string[] = [];
+    for (const [position, { id, ...tamanho }] of sizes.entries()) {
+      if (id && antes.delete(id)) {
+        await tx.update(productSizes).set({ ...tamanho, position }).where(and(doProduto, eq(productSizes.id, id)));
+        ids.push(id);
+      } else {
+        const [novo] = await tx.insert(productSizes).values({ ...tamanho, companyId, productId, position }).returning({ id: productSizes.id });
+        ids.push(novo!.id);
+      }
+    }
+    if (antes.size) await tx.delete(productSizes).where(and(doProduto, inArray(productSizes.id, [...antes])));
+    return ids;
+  }
+
   /**
    * Deixa os grupos e as opções iguais aos enviados. O que já existia é alterado no lugar, com o mesmo id:
    * salvar o produto não tira as escolhas da sacola de quem está comprando.
    */
-  private async gravarAdicionais(tx: Transaction, companyId: string, productId: string, { addons, groups }: Pick<ProductData, "addons" | "groups">) {
+  private async gravarAdicionais(tx: Transaction, companyId: string, productId: string, { addons, groups }: Pick<ProductData, "addons" | "groups">, tamanhos: string[]) {
     await this.exigirIngredientes(tx, companyId, addons.flatMap((a) => a.ingredientId ?? []), "addons");
     const doProduto = and(eq(productAddons.companyId, companyId), eq(productAddons.productId, productId));
     const doGrupo = and(eq(productChoiceGroups.companyId, companyId), eq(productChoiceGroups.productId, productId));
@@ -409,8 +453,8 @@ export class CatalogService {
         grupoIds.push(novo!.id);
       }
     }
-    for (const [position, { id, group, ...opcao }] of addons.entries()) {
-      const valores = { ...opcao, groupId: group === null ? null : grupoIds[group]!, position };
+    for (const [position, { id, group, sizeValues, ...opcao }] of addons.entries()) {
+      const valores = { ...opcao, groupId: group === null ? null : grupoIds[group]!, position, sizeValues: porTamanho(tamanhos, sizeValues) };
       if (id && opcoesAntes.delete(id)) await tx.update(productAddons).set(valores).where(and(doProduto, eq(productAddons.id, id)));
       else await tx.insert(productAddons).values({ ...valores, companyId, productId });
     }
@@ -423,6 +467,7 @@ export class CatalogService {
     companyId: string,
     productId: string,
     receita: NonNullable<ProductData["recipe"]>,
+    tamanhos: string[],
   ) {
     if (!receita.length) return;
     await this.exigirIngredientes(tx, companyId, receita.map((r) => r.ingredientId), "recipe");
@@ -433,6 +478,7 @@ export class CatalogService {
         ingredientId: r.ingredientId,
         quantityMilli: r.quantityMilli,
         removable: r.removable,
+        sizeQuantities: porTamanho(tamanhos, r.sizeQuantities),
         position,
       })),
     );

@@ -289,6 +289,82 @@ describe("pedidos", () => {
     });
   });
 
+  describe("tamanhos", () => {
+    let bacon: Ingredient;
+    let categoryId: string;
+    type Pizza = { id: string; priceCents: number; sizes: { id: string }[]; addons: { id: string; sizeValues: unknown }[]; recipe: { sizeQuantities: number[] }[] };
+    let pizza: Pizza;
+
+    const corpo = () => ({
+      categoryId, name: "Pizza", priceCents: 1,
+      sizes: [{ name: "Média", priceCents: 4000 }, { name: "Grande", priceCents: 6000, promoPriceCents: 5500 }],
+      addons: [
+        { name: "Bacon", priceCents: 500, ingredientId: bacon.id, quantityMilli: 200, sizeValues: [{ priceCents: 500, quantityMilli: 200 }, { priceCents: 900, quantityMilli: 300 }] },
+        { name: "Orégano", priceCents: 0 },
+      ],
+      recipe: [
+        { ingredientId: queijo.id, quantityMilli: 250, sizeQuantities: [250, 400] },
+        { ingredientId: cebola.id, quantityMilli: 20_000, sizeQuantities: [0, 20_000], removable: true },
+      ],
+    });
+    const pedir = (extra: object, quantity = 1) => como(donoA).post("/api/orders").send(pedido([{ productId: pizza.id, quantity, ...extra }]));
+    const noMenu = async () =>
+      sellableMenuSchema.parse((await como(donoA).get("/api/orders/menu")).body).categories.flatMap((x) => x.products).find((x) => x.id === pizza.id)!;
+
+    beforeEach(async () => {
+      bacon = (await como(donoA).post("/api/stock/ingredients").send({ name: "Bacon", unit: "kg", initialStockMilli: 500 }).expect(201)).body;
+      categoryId = (await como(donoA).post("/api/catalog/categories").send({ name: "Pizzas" })).body.id;
+      pizza = (await como(donoA).post("/api/catalog/products").send(corpo()).expect(201)).body;
+    });
+
+    it("cobra e baixa o estoque do tamanho pedido, e devolve no cancelamento", async () => {
+      expect(pizza.priceCents).toBe(4000);
+      const [media, grande] = pizza.sizes.map((t) => t.id);
+      const r = await pedir({ sizeId: grande, addonIds: [pizza.addons[0]!.id] }).expect(201);
+      expect(r.body.items[0]).toMatchObject({ name: "Pizza (Grande)", unitPriceCents: 6400, addons: [{ name: "Bacon", priceCents: 900 }] });
+      expect([await saldo(queijo.id), await saldo(cebola.id), await saldo(bacon.id)]).toEqual([2600, 980_000, 200]);
+      const m = await pedir({ sizeId: media }).expect(201);
+      expect(m.body.totalCents).toBe(4000);
+      // A média não leva cebola.
+      expect([await saldo(queijo.id), await saldo(cebola.id)]).toEqual([2350, 980_000]);
+      await como(donoA).post(`/api/orders/${r.body.id}/cancel`).send({ reason: "Desistiu" }).expect(200);
+      expect([await saldo(queijo.id), await saldo(bacon.id)]).toEqual([2750, 500]);
+    });
+
+    it("exige o tamanho, e recusa tamanho de outro produto ou em produto sem tamanhos", async () => {
+      expect((await pedir({}).expect(400)).body.issues[0]).toEqual({ path: "items.0.sizeId", message: "Escolha o tamanho de Pizza." });
+      await pedir({ sizeId: randomUUID() }).expect(400);
+      await como(donoA).post("/api/orders").send(pedido([{ productId: suco, quantity: 1, sizeId: pizza.sizes[0]!.id }])).expect(400);
+    });
+
+    it("acabou só para a grande: ela esgota, a média continua", async () => {
+      await como(donoA).post(`/api/stock/ingredients/${queijo.id}/movements`).send({ kind: "contagem", quantityMilli: 300 }).expect(201);
+      await como(donoA).post(`/api/stock/ingredients/${bacon.id}/movements`).send({ kind: "contagem", quantityMilli: 250 }).expect(201);
+      let p = await noMenu();
+      expect(p.sizes.map((t) => t.soldOut)).toEqual([false, true]);
+      expect(p.soldOut).toBe(false);
+      expect(p.sizes.map((t) => p.addons[0]!.bySize![t.id])).toEqual([{ priceCents: 500, soldOut: false }, { priceCents: 900, soldOut: true }]);
+      await pedir({ sizeId: pizza.sizes[1]!.id }).expect(409);
+      await pedir({ sizeId: pizza.sizes[0]!.id }).expect(201);
+      p = await noMenu();
+      expect(p.soldOut).toBe(true);
+    });
+
+    it("editar mantém os ids e os valores certos ao trocar a ordem ou tirar os tamanhos", async () => {
+      const [media, grande] = corpo().sizes.map((t, i) => ({ ...t, id: pizza.sizes[i]!.id }));
+      const c = corpo();
+      const salvar = async (extra: object) => (await como(donoA).patch(`/api/catalog/products/${pizza.id}`).send({ ...c, ...extra }).expect(200)).body as Pizza;
+      const trocada = await salvar({ sizes: [grande, media], recipe: [{ ...c.recipe[0], sizeQuantities: [400, 250] }] });
+      expect(trocada.sizes.map((t) => t.id)).toEqual([grande!.id, media!.id]);
+      expect(trocada.recipe[0]!.sizeQuantities).toEqual([400, 250]);
+      await pedir({ sizeId: media!.id }).expect(201);
+      expect(await saldo(queijo.id)).toBe(2750);
+      const unica = await salvar({ sizes: [], priceCents: 4500, addons: [], recipe: [{ ingredientId: queijo.id, quantityMilli: 300 }] });
+      expect(unica).toMatchObject({ sizes: [], priceCents: 4500 });
+      expect((await pedir({}).expect(201)).body.items[0].name).toBe("Pizza");
+    });
+  });
+
   describe("dias da semana", () => {
     it("só vende e só mostra no dia marcado; sem dia marcado, vende sempre", async () => {
       // No Brasil não há mais horário de verão: São Paulo é sempre UTC-3.

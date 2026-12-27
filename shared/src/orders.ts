@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { choiceGroupSchema } from "./catalog.js";
+import { choiceGroupSchema, sizeSchema } from "./catalog.js";
 import { deliveryAddressSchema, deliveryAreaSchema, deliveryInputSchema } from "./delivery.js";
 import { shiftSchema } from "./hours.js";
 import { MAX_CENTS } from "./money.js";
@@ -85,6 +85,14 @@ export interface Discount {
   value: number;
 }
 
+/** Preço e situação de um adicional no tamanho escolhido. */
+export function addonForSize(a: SellableProduct["addons"][number], sizeId: string | null) {
+  return (sizeId && a.bySize?.[sizeId]) || { priceCents: a.priceCents, soldOut: a.soldOut };
+}
+
+/** "Calabresa (Grande)": é assim que o item aparece na sacola, na cozinha, no papel e nos relatórios. */
+export const itemName = (product: string, size?: string | null) => (size ? `${product} (${size})` : product);
+
 /** Preço de uma unidade: preço promocional (se houver) mais os adicionais escolhidos. */
 export function unitPrice(product: { priceCents: number; promoPriceCents: number | null }, addons: { priceCents: number }[]) {
   return (product.promoPriceCents ?? product.priceCents) + addons.reduce((s, a) => s + a.priceCents, 0);
@@ -120,6 +128,8 @@ export const orderItemInputSchema = z.object({
     .int()
     .min(1, "Quantidade mínima é 1")
     .max(MAX_ITEM_QUANTITY, `No máximo ${MAX_ITEM_QUANTITY} por item`),
+  /** Obrigatório quando o produto tem tamanhos. */
+  sizeId: z.uuid().nullable().default(null),
   /** Uma vez por unidade: só opção de grupo que aceita repetir pode vir mais de uma vez. */
   addonIds: z.array(z.uuid()).max(100).default([]),
   removedIngredientIds: ids(50),
@@ -219,7 +229,12 @@ export const sellableProductSchema = z.object({
   promoPriceCents: z.number().int().nullable(),
   imageUrl: z.string().nullable(),
   /** Adicionais soltos (groupId null) e opções dos grupos. soldOut = acabou o ingrediente da opção. */
-  addons: z.array(z.object({ id: z.uuid(), name: z.string(), priceCents: z.number().int(), groupId: z.uuid().nullable(), soldOut: z.boolean() })),
+  addons: z.array(z.object({ id: z.uuid(), name: z.string(), priceCents: z.number().int(), groupId: z.uuid().nullable(), soldOut: z.boolean(),
+    /** Por id do tamanho, quando muda de um para o outro. Sem o tamanho aqui, valem o preço e o soldOut de cima. */
+    bySize: z.record(z.string(), z.object({ priceCents: z.number().int(), soldOut: z.boolean() })).nullable(),
+  })),
+  /** Vazio = tamanho único. */
+  sizes: z.array(sizeSchema.extend({ soldOut: z.boolean() })),
   groups: z.array(choiceGroupSchema),
   removable: z.array(z.object({ ingredientId: z.uuid(), name: z.string() })),
   /** Algum ingrediente obrigatório não dá nem para uma unidade, ou falta opção para uma escolha obrigatória. */

@@ -127,6 +127,13 @@
       "when": 1798256632540,
       "tag": "0017_horario_e_mesas",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798401175422,
+      "tag": "0018_tamanhos_do_produto",
+      "breakpoints": true
     }
   ]
 }

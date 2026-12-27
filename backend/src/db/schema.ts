@@ -219,6 +219,36 @@ export const products = app
   )
   .enableRLS();
 
+// Tamanhos do produto, com preço próprio. Com eles, products.price_cents guarda o do mais barato ("a partir de").
+export const productSizes = app
+  .table(
+    "product_sizes",
+    {
+      id: uuid("id").primaryKey().defaultRandom(),
+      companyId: uuid("company_id").notNull(),
+      productId: uuid("product_id").notNull(),
+      name: text("name").notNull(),
+      priceCents: integer("price_cents").notNull(),
+      promoPriceCents: integer("promo_price_cents"),
+      position: integer("position").notNull().default(0),
+      ...timestamps,
+    },
+    (t) => [
+      foreignKey({
+        name: "product_sizes_product_fk",
+        columns: [t.companyId, t.productId],
+        foreignColumns: [products.companyId, products.id],
+      }).onDelete("cascade"),
+      index("product_sizes_product").on(t.companyId, t.productId),
+      check("product_sizes_price", sql`${t.priceCents} between 0 and 10000000 and (${t.promoPriceCents} is null or ${t.promoPriceCents} between 0 and ${t.priceCents} - 1)`),
+    ],
+  )
+  .enableRLS();
+
+/** Por id do tamanho. Tamanho ausente = vale o preço e a quantidade da própria linha. */
+export type AdicionalPorTamanho = Record<string, { priceCents: number; quantityMilli: number | null }>;
+export type QuantidadePorTamanho = Record<string, number>;
+
 // Escolhas do produto: "Proteína, escolha 1". As opções são linhas de product_addons com group_id.
 export const productChoiceGroups = app
   .table(
@@ -264,6 +294,7 @@ export const productAddons = app
       // O que sai do estoque quando esta opção é escolhida. Os dois juntos, ou nenhum.
       ingredientId: uuid("ingredient_id"),
       quantityMilli: integer("quantity_milli"),
+      sizeValues: jsonb("size_values").$type<AdicionalPorTamanho>(),
       ...timestamps,
     },
     (t) => [
@@ -352,6 +383,7 @@ export const productIngredients = app
       ingredientId: uuid("ingredient_id").notNull(),
       quantityMilli: integer("quantity_milli").notNull(),
       removable: boolean("removable").notNull().default(false),
+      sizeQuantities: jsonb("size_quantities").$type<QuantidadePorTamanho>(),
       position: integer("position").notNull().default(0),
     },
     (t) => [

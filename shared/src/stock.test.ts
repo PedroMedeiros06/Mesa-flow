@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatQuantity, parseQuantity, quantityToInput, stockStatus } from "./stock.js";
+import { formatQuantity, parseQuantity, quantityToInput, stockStatus, parseRecipeQuantity, recipeQuantityToInput } from "./stock.js";
 
 describe("parseQuantity", () => {
   it.each([
@@ -42,5 +42,16 @@ describe("stockStatus", () => {
     expect(stockStatus({ stockMilli: 100, minStockMilli: 100 })).toBe("baixo");
     expect(stockStatus({ stockMilli: 101, minStockMilli: 100 })).toBe("ok");
     expect(stockStatus({ stockMilli: 5, minStockMilli: null })).toBe("ok");
+  });
+});
+
+describe("quantidade na receita", () => {
+  it("quilo e litro são digitados em g e ml; o resto, na própria unidade", () => {
+    expect(parseRecipeQuantity("300", "kg")).toBe(300);
+    expect(parseRecipeQuantity("1.500", "l")).toBe(1500);
+    expect(parseRecipeQuantity("0,5", "kg")).toBeNull();
+    expect(parseRecipeQuantity("2", "un")).toBe(2000);
+    expect(parseRecipeQuantity("30", "g")).toBe(30_000);
+    expect([recipeQuantityToInput(300, "kg"), recipeQuantityToInput(1500, "un")]).toEqual(["300", "1,5"]);
   });
 });

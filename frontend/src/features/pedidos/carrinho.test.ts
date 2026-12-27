@@ -9,8 +9,9 @@ const lasanha: SellableProduct = {
   priceCents: 3000,
   promoPriceCents: 2500,
   imageUrl: null,
-  addons: [{ id: "22222222-2222-4222-8222-222222222222", name: "Bacon", priceCents: 400, groupId: null, soldOut: false }],
+  addons: [{ id: "22222222-2222-4222-8222-222222222222", name: "Bacon", priceCents: 400, groupId: null, soldOut: false, bySize: null }],
   groups: [],
+  sizes: [],
   removable: [{ ingredientId: "33333333-3333-4333-8333-333333333333", name: "Cebola" }],
   soldOut: false,
 };
@@ -18,6 +19,7 @@ const lasanha: SellableProduct = {
 const linha = (extra: Partial<NovaLinha> = {}): NovaLinha => ({
   produto: lasanha,
   quantidade: 1,
+  tamanhoId: null,
   addonIds: [],
   removidos: [],
   obs: "",
@@ -51,6 +53,7 @@ describe("carrinho", () => {
       {
         productId: lasanha.id,
         quantity: 1,
+        sizeId: null,
         addonIds: [],
         removedIngredientIds: [lasanha.removable[0]!.ingredientId],
         notes: "bem passada",

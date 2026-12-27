@@ -5,10 +5,10 @@ import {
   MAX_CHOICE_GROUPS,
   MAX_IMAGE_BYTES,
   MAX_PRODUCT_IMAGES,
+  MAX_SIZES,
   moneyToInput,
   parseMoney,
-  parseQuantity,
-  quantityToInput,
+  recipeUnit,
   productInputSchema,
   WEEKDAY_LABELS,
   type Category,
@@ -19,96 +19,23 @@ import { ApiErro } from "@/lib/http";
 import { Aviso, Botao, Campo, CampoArea, Dialogo, Marcador, Seletor } from "@/ui/componentes";
 import { Icone } from "@/ui/Icone";
 import { apiCardapio } from "./api";
-
-/** Adicional solto (grupo null) ou opção de um grupo de escolha. */
-interface AdicionalForm {
-  chave: string;
-  /** Id no banco, quando já existia: salvar mantém a opção na sacola de quem está comprando. */
-  id?: string;
-  /** Chave do grupo na tela. */
-  grupo: string | null;
-  nome: string;
-  preco: string;
-  ativo: boolean;
-  ingredienteId: string | null;
-  quantidade: string;
-}
-
-interface GrupoForm {
-  chave: string;
-  id?: string;
-  nome: string;
-  min: string;
-  max: string;
-  repetir: boolean;
-}
+import {
+  adicionaisDe,
+  fichaDe,
+  gruposDe,
+  montarPartes,
+  novaChave,
+  novoAdicional,
+  tamanhosDe,
+  type AdicionalForm,
+  type GrupoForm,
+  type ItemFicha,
+  type TamanhoForm,
+} from "./formulario";
+import { LinhaOpcao } from "./LinhaOpcao";
 
 const inteiro = (texto: string) => (/^\d{1,2}$/.test(texto.trim()) ? Number(texto) : NaN);
-
-interface ItemFicha {
-  chave: string;
-  ingredienteId: string;
-  quantidade: string;
-  removivel: boolean;
-}
-
-let chaves = 0;
-const novaChave = () => `a${++chaves}`;
-
-/** Nome, preço e o que a opção gasta do estoque. Serve para adicional solto e para opção de grupo. */
-function LinhaOpcao({
-  opcao,
-  rotulo,
-  exemplo,
-  ingredientes,
-  erros,
-  aoMudar,
-  aoTirar,
-}: {
-  opcao: AdicionalForm;
-  rotulo: string;
-  exemplo: string;
-  ingredientes: IngredientOption[] | null;
-  erros: { nome?: string; preco?: string; quantidade?: string };
-  aoMudar: (campo: Partial<AdicionalForm>) => void;
-  aoTirar: () => void;
-}) {
-  const ingrediente = ingredientes?.find((i) => i.id === opcao.ingredienteId);
-  return (
-    <div className="adicional">
-      <Campo rotulo={rotulo} value={opcao.nome} onChange={(e) => aoMudar({ nome: e.target.value })} erro={erros.nome} placeholder={exemplo} />
-      <Campo
-        rotulo="Preço a mais"
-        inputMode="decimal"
-        placeholder="0,00"
-        value={opcao.preco}
-        onChange={(e) => aoMudar({ preco: e.target.value })}
-        erro={erros.preco}
-      />
-      <button type="button" className="icone-btn" aria-label={`Remover ${opcao.nome || rotulo.toLowerCase()}`} onClick={aoTirar}>
-        <Icone nome="fechar" />
-      </button>
-      {!!ingredientes?.length && (
-        <Seletor
-          rotulo="Tira do estoque"
-          valor={opcao.ingredienteId ?? "nada"}
-          aoMudar={(v) => aoMudar({ ingredienteId: v === "nada" ? null : v })}
-          opcoes={[{ valor: "nada", nome: "Nada" }, ...ingredientes.map((i) => ({ valor: i.id, nome: i.name }))]}
-        />
-      )}
-      {ingrediente && (
-        <Campo
-          rotulo={`Quanto (${ingrediente.unit})`}
-          inputMode="decimal"
-          placeholder="0"
-          value={opcao.quantidade}
-          onChange={(e) => aoMudar({ quantidade: e.target.value })}
-          erro={erros.quantidade}
-        />
-      )}
-    </div>
-  );
-}
+const TAMANHOS_COMUNS = ["Pequena", "Média", "Grande"];
 
 /** Criar (produto = null) ou editar um produto, com adicionais e fotos. */
 export function EditorProduto({
@@ -133,31 +60,11 @@ export function EditorProduto({
   const [promo, setPromo] = useState(inicial?.promoPriceCents != null ? moneyToInput(inicial.promoPriceCents) : "");
   const [ativo, setAtivo] = useState(inicial?.active ?? true);
   const [dias, setDias] = useState<number[]>(inicial?.weekdays ?? []);
-  // Grupo que veio do banco usa o próprio id como chave.
-  const [grupos, setGrupos] = useState<GrupoForm[]>(
-    (inicial?.groups ?? []).map((g) => ({ chave: g.id, id: g.id, nome: g.name, min: String(g.min), max: String(g.max), repetir: g.repeat })),
-  );
-  const [adicionais, setAdicionais] = useState<AdicionalForm[]>(
-    (inicial?.addons ?? []).map((a) => ({
-      chave: novaChave(),
-      id: a.id,
-      grupo: a.groupId,
-      nome: a.name,
-      preco: a.priceCents ? moneyToInput(a.priceCents) : "",
-      ativo: a.active,
-      ingredienteId: a.ingredientId,
-      quantidade: a.quantityMilli === null ? "" : quantityToInput(a.quantityMilli),
-    })),
-  );
-  const [ficha, setFicha] = useState<ItemFicha[]>(
-    (inicial?.recipe ?? []).map((r) => ({
-      chave: novaChave(),
-      ingredienteId: r.ingredientId,
-      quantidade: quantityToInput(r.quantityMilli),
-      removivel: r.removable,
-    })),
-  );
-  // null = ainda carregando (ou falhou): aí a ficha não é enviada e o servidor mantém a atual.
+  const [tamanhos, setTamanhos] = useState<TamanhoForm[]>(() => tamanhosDe(inicial));
+  const [grupos, setGrupos] = useState<GrupoForm[]>(() => gruposDe(inicial));
+  const [adicionais, setAdicionais] = useState<AdicionalForm[]>([]);
+  const [ficha, setFicha] = useState<ItemFicha[]>(() => fichaDe(inicial));
+  // Os adicionais dependem das unidades do estoque: entram junto com a lista. null = ainda não carregou.
   const [opcoes, setOpcoes] = useState<IngredientOption[] | null>(null);
   const [erros, setErros] = useState<Record<string, string>>({});
   const [erro, setErro] = useState<string | null>(null);
@@ -167,49 +74,26 @@ export function EditorProduto({
   const arquivo = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    apiCardapio.opcoesIngredientes().then(setOpcoes, () => setOpcoes(null));
+    apiCardapio.opcoesIngredientes().then(
+      (lista) => {
+        setAdicionais(adicionaisDe(inicial, lista));
+        setOpcoes(lista);
+      },
+      () => setErro("Não foi possível carregar os ingredientes. Feche e abra o produto de novo."),
+    );
+    // Só ao abrir: o que a pessoa já mudou não pode ser desfeito.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function montar() {
-    const errosLocais: Record<string, string> = {};
-    const priceCents = parseMoney(preco);
-    if (priceCents === null) errosLocais.priceCents = preco.trim() ? "Preço inválido. Use, por exemplo, 12,50" : "Informe o preço";
-    const promoPriceCents = promo.trim() ? parseMoney(promo) : null;
-    if (promo.trim() && promoPriceCents === null) errosLocais.promoPriceCents = "Preço inválido. Use, por exemplo, 9,90";
-    const addons = adicionais.map((a, i) => {
-      const p = parseMoney(a.preco || "0");
-      if (p === null) errosLocais[`addons.${i}.priceCents`] = "Preço inválido";
-      const q = a.ingredienteId ? parseQuantity(a.quantidade) : null;
-      if (a.ingredienteId && !q) errosLocais[`addons.${i}.quantityMilli`] = a.quantidade.trim() ? "Quantidade inválida" : "Informe a quantidade";
-      const grupo = grupos.findIndex((g) => g.chave === a.grupo);
-      return {
-        id: a.id,
-        name: a.nome,
-        priceCents: p ?? 0,
-        active: a.ativo,
-        group: grupo < 0 ? null : grupo,
-        ingredientId: a.ingredienteId,
-        quantityMilli: q || null,
-      };
-    });
-    const recipe = opcoes
-      ? ficha.map((f, i) => {
-          const q = parseQuantity(f.quantidade);
-          if (q === null || q === 0) errosLocais[`recipe.${i}.quantityMilli`] = f.quantidade.trim() ? "Quantidade inválida" : "Informe a quantidade";
-          return { ingredientId: f.ingredienteId, quantityMilli: q ?? 0, removable: f.removivel };
-        })
-      : undefined;
+    const { partes, erros: errosLocais } = montarPartes({ preco, promo, tamanhos, adicionais, grupos, ficha, ingredientes: opcoes });
     const dados = productInputSchema.safeParse({
       categoryId: categoriaId,
       name: nome,
       description: descricao,
-      priceCents: priceCents ?? 0,
-      promoPriceCents,
       active: ativo,
       weekdays: dias,
-      addons,
-      groups: grupos.map((g) => ({ id: g.id, name: g.nome, min: inteiro(g.min), max: inteiro(g.max), repeat: g.repetir })),
-      recipe,
+      ...partes,
     });
     if (!dados.success) {
       for (const i of dados.error.issues) errosLocais[i.path.join(".")] ??= i.message;
@@ -284,7 +168,10 @@ export function EditorProduto({
 
   const mudarFicha = (chave: string, campo: Partial<ItemFicha>) =>
     setFicha((lista) => lista.map((f) => (f.chave === chave ? { ...f, ...campo } : f)));
-  const unidadeDe = (id: string) => opcoes?.find((o) => o.id === id)?.unit ?? "";
+  const unidadeDe = (id: string) => {
+    const o = opcoes?.find((x) => x.id === id);
+    return o ? recipeUnit(o.unit) : "";
+  };
   const livres = (opcoes ?? []).filter((o) => !ficha.some((f) => f.ingredienteId === o.id));
 
   const mudarAdicional = (chave: string, campo: Partial<AdicionalForm>) =>
@@ -292,9 +179,6 @@ export function EditorProduto({
 
   const mudarGrupo = (chave: string, campo: Partial<GrupoForm>) =>
     setGrupos((lista) => lista.map((g) => (g.chave === chave ? { ...g, ...campo } : g)));
-  const novaOpcao = (grupo: string | null): AdicionalForm => ({
-    chave: novaChave(), grupo, nome: "", preco: "", ativo: true, ingredienteId: null, quantidade: "",
-  });
   const linhaOpcao = (a: AdicionalForm, rotulo: string, exemplo: string) => {
     const i = adicionais.indexOf(a);
     return (
@@ -304,12 +188,23 @@ export function EditorProduto({
         rotulo={rotulo}
         exemplo={exemplo}
         ingredientes={opcoes}
-        erros={{ nome: erros[`addons.${i}.name`], preco: erros[`addons.${i}.priceCents`], quantidade: erros[`addons.${i}.quantityMilli`] }}
+        tamanhos={tamanhos}
+        erroDe={(campo) => erros[`addons.${i}.${campo}`]}
         aoMudar={(campo) => mudarAdicional(a.chave, campo)}
         aoTirar={() => setAdicionais((lista) => lista.filter((x) => x.chave !== a.chave))}
       />
     );
   };
+  const comTamanhos = tamanhos.length > 0;
+  const mudarTamanho = (chave: string, campo: Partial<TamanhoForm>) =>
+    setTamanhos((lista) => lista.map((t) => (t.chave === chave ? { ...t, ...campo } : t)));
+  function ligarTamanhos(ligar: boolean) {
+    if (!ligar) return setTamanhos([]);
+    const novos = TAMANHOS_COMUNS.map((nome) => ({ chave: novaChave(), nome, preco: "", promo: "" }));
+    setTamanhos(novos);
+    // A ficha começa com a quantidade atual em todos os tamanhos.
+    setFicha((lista) => lista.map((f) => ({ ...f, porTamanho: Object.fromEntries(novos.map((t) => [t.chave, f.quantidade])) })));
+  }
   const cabeMais = adicionais.length < MAX_ADDONS;
 
   const recemCriado = produto && !inicial;
@@ -333,7 +228,7 @@ export function EditorProduto({
             erro={erros.categoryId}
             opcoes={categorias.map((c) => ({ valor: c.id, nome: c.name }))}
           />
-          <Campo
+          {!comTamanhos && <Campo
             rotulo="Preço"
             inputMode="decimal"
             placeholder="0,00"
@@ -345,9 +240,9 @@ export function EditorProduto({
             }}
             erro={erros.priceCents}
             ajuda="Em reais, ex.: 42,90"
-          />
+          />}
         </div>
-        <Campo
+        {!comTamanhos && <Campo
           rotulo="Preço promocional (opcional)"
           inputMode="decimal"
           placeholder="Sem promoção"
@@ -359,7 +254,34 @@ export function EditorProduto({
           }}
           erro={erros.promoPriceCents}
           ajuda="Quando preenchido, é o preço que vale no balcão e na vitrine. Deixe vazio para tirar a promoção."
+        />}
+        <Marcador
+          rotulo="Vendido em tamanhos diferentes"
+          ajuda="Pizza, marmita, açaí: cada tamanho com o seu preço e o seu gasto de ingredientes."
+          checked={comTamanhos}
+          onChange={(e) => ligarTamanhos(e.target.checked)}
         />
+        {comTamanhos && (
+          <fieldset className="editor-bloco">
+            <legend>Tamanhos</legend>
+            {tamanhos.map((t, n) => (
+              <div key={t.chave} className="tamanho">
+                <Campo rotulo={`Tamanho ${n + 1}`} value={t.nome} onChange={(e) => mudarTamanho(t.chave, { nome: e.target.value })} erro={erros[`sizes.${n}.name`]} maxLength={30} />
+                <Campo rotulo="Preço" inputMode="decimal" placeholder="0,00" value={t.preco} onChange={(e) => mudarTamanho(t.chave, { preco: e.target.value })} erro={erros[`sizes.${n}.priceCents`]} />
+                <Campo rotulo="Promoção" inputMode="decimal" placeholder="Opcional" value={t.promo} onChange={(e) => mudarTamanho(t.chave, { promo: e.target.value })} erro={erros[`sizes.${n}.promoPriceCents`]} />
+                <button type="button" className="icone-btn" aria-label={`Remover o tamanho ${t.nome || n + 1}`} onClick={() => setTamanhos((l) => l.filter((x) => x.chave !== t.chave))}>
+                  <Icone nome="fechar" />
+                </button>
+              </div>
+            ))}
+            {erros.sizes && <span className="campo-erro">{erros.sizes}</span>}
+            {tamanhos.length < MAX_SIZES && (
+              <Botao variante="claro" pequeno icone="mais" onClick={() => setTamanhos((l) => [...l, { chave: novaChave(), nome: "", preco: "", promo: "" }])}>
+                Adicionar tamanho
+              </Botao>
+            )}
+          </fieldset>
+        )}
         <Campo rotulo="Nome" value={nome} onChange={(e) => setNome(e.target.value)} erro={erros.name} placeholder="Ex.: Lasanha bolonhesa" />
         <CampoArea
           rotulo="Descrição"
@@ -400,7 +322,7 @@ export function EditorProduto({
         <fieldset className="editor-bloco">
           <legend>Escolhas do cliente</legend>
           <p className="campo-ajuda">
-            O que o cliente precisa escolher para montar o produto: proteína, sabor, tamanho. Mínimo 0 deixa a escolha opcional.
+            O que o cliente precisa escolher para montar o produto: proteína, sabor, borda. Mínimo 0 deixa a escolha opcional.
           </p>
           {grupos.map((g, n) => {
             const min = inteiro(g.min);
@@ -440,7 +362,7 @@ export function EditorProduto({
                 {doGrupo.map((a, k) => linhaOpcao(a, `Opção ${k + 1}`, "Ex.: Frango grelhado"))}
                 {erros[`groups.${n}.options`] && <span className="campo-erro">{erros[`groups.${n}.options`]}</span>}
                 {cabeMais && (
-                  <Botao variante="claro" pequeno icone="mais" onClick={() => setAdicionais((l) => [...l, novaOpcao(g.chave)])}>
+                  <Botao variante="claro" pequeno icone="mais" onClick={() => setAdicionais((l) => [...l, novoAdicional(g.chave)])}>
                     Adicionar opção
                   </Botao>
                 )}
@@ -455,7 +377,7 @@ export function EditorProduto({
               onClick={() => {
                 const chave = novaChave();
                 setGrupos((l) => [...l, { chave, nome: "", min: "1", max: "1", repetir: false }]);
-                setAdicionais((l) => [...l, novaOpcao(chave)]);
+                setAdicionais((l) => [...l, novoAdicional(chave)]);
               }}
             >
               Adicionar escolha
@@ -465,11 +387,11 @@ export function EditorProduto({
 
         <fieldset className="editor-bloco">
           <legend>Adicionais</legend>
-          <p className="campo-ajuda">Itens que o cliente pode pedir a mais, como queijo extra ou bacon.</p>
+          <p className="campo-ajuda">Itens que o cliente pode pedir a mais, como queijo extra ou bacon. Escolha um item do estoque, ou escreva outro nome.</p>
           {adicionais.filter((a) => a.grupo === null).map((a, n) => linhaOpcao(a, `Adicional ${n + 1}`, "Ex.: Queijo extra"))}
           {erros.addons && <span className="campo-erro">{erros.addons}</span>}
           {cabeMais && (
-            <Botao variante="claro" pequeno icone="mais" onClick={() => setAdicionais((l) => [...l, novaOpcao(null)])}>
+            <Botao variante="claro" pequeno icone="mais" onClick={() => setAdicionais((l) => [...l, novoAdicional(null)])}>
               Adicionar adicional
             </Botao>
           )}
@@ -478,7 +400,7 @@ export function EditorProduto({
         <fieldset className="editor-bloco">
           <legend>Ficha técnica</legend>
           <p className="campo-ajuda">
-            Quanto de cada ingrediente sai do estoque a cada unidade vendida. Marque “cliente pode tirar” para permitir
+            Quanto de cada ingrediente sai do estoque a cada unidade vendida{comTamanhos && ", em cada tamanho (0 = não leva)"}. Marque “cliente pode tirar” para permitir
             pedidos como “sem cebola”.
           </p>
           {erros.recipe && <span className="campo-erro">{erros.recipe}</span>}
@@ -490,7 +412,7 @@ export function EditorProduto({
             ficha.map((f, i) => {
               const nome = opcoes.find((o) => o.id === f.ingredienteId)?.name ?? "";
               return (
-                <div className="ficha-item" key={f.chave}>
+                <div className={`ficha-item ${comTamanhos ? "ficha-tamanhos" : ""}`} key={f.chave}>
                   <Seletor
                     rotulo={`Ingrediente ${i + 1}`}
                     valor={f.ingredienteId}
@@ -499,14 +421,14 @@ export function EditorProduto({
                       .filter((o) => o.id === f.ingredienteId || !ficha.some((x) => x.ingredienteId === o.id))
                       .map((o) => ({ valor: o.id, nome: o.name }))}
                   />
-                  <Campo
+                  {!comTamanhos && (<Campo
                     rotulo={`Quantidade (${unidadeDe(f.ingredienteId)})`}
                     inputMode="decimal"
                     placeholder="0"
                     value={f.quantidade}
                     onChange={(e) => mudarFicha(f.chave, { quantidade: e.target.value })}
                     erro={erros[`recipe.${i}.quantityMilli`]}
-                  />
+                  />)}
                   <button
                     type="button"
                     className="icone-btn"
@@ -515,6 +437,22 @@ export function EditorProduto({
                   >
                     <Icone nome="fechar" />
                   </button>
+                  {comTamanhos && (
+                    <div className="ficha-quantos">
+                      {tamanhos.map((t, n) => (
+                        <Campo
+                          key={t.chave}
+                          rotulo={`${t.nome || `Tamanho ${n + 1}`} (${unidadeDe(f.ingredienteId)})`}
+                          inputMode="decimal"
+                          placeholder="0"
+                          value={f.porTamanho[t.chave] ?? ""}
+                          onChange={(e) => mudarFicha(f.chave, { porTamanho: { ...f.porTamanho, [t.chave]: e.target.value } })}
+                          erro={erros[`recipe.${i}.sizeQuantities.${n}`]}
+                        />
+                      ))}
+                      {erros[`recipe.${i}.sizeQuantities`] && <span className="campo-erro">{erros[`recipe.${i}.sizeQuantities`]}</span>}
+                    </div>
+                  )}
                   <Marcador
                     rotulo="Cliente pode tirar"
                     checked={f.removivel}
@@ -529,7 +467,7 @@ export function EditorProduto({
               pequeno
               icone="mais"
               onClick={() =>
-                setFicha((l) => [...l, { chave: novaChave(), ingredienteId: livres[0]!.id, quantidade: "", removivel: false }])
+                setFicha((l) => [...l, { chave: novaChave(), ingredienteId: livres[0]!.id, quantidade: "", removivel: false, porTamanho: {} }])
               }
             >
               Adicionar ingrediente
@@ -594,7 +532,7 @@ export function EditorProduto({
             <Botao variante="claro" onClick={() => (recemCriado ? aoSalvar("Produto criado.") : aoFechar())}>
               {recemCriado ? "Fechar" : "Cancelar"}
             </Botao>
-            <Botao type="submit" carregando={enviando} textoCarregando="Salvando...">
+            <Botao type="submit" disabled={opcoes === null} carregando={enviando} textoCarregando="Salvando...">
               {produto ? "Salvar" : "Criar produto"}
             </Botao>
           </div>

@@ -13,6 +13,7 @@ import {
   can,
   choiceHint,
   formatMoney,
+  itemName,
   MAX_CENTS,
   ORDER_STATUS_LABELS,
   orderTotals,
@@ -43,10 +44,11 @@ import {
   productImages,
   productIngredients,
   products,
+  productSizes,
   tabs,
 } from "../../db/schema.js";
 import { StorageClient } from "../../storage/storage.client.js";
-import { StockService, type Consumo } from "../stock/stock.service.js";
+import { quantidadeNoTamanho, StockService, type Consumo } from "../stock/stock.service.js";
 
 type OrderData = z.output<typeof orderInputSchema>;
 
@@ -73,6 +75,15 @@ const HOJE = sql<string>`(now() at time zone 'America/Sao_Paulo')::date`;
 
 /** Produto vendido hoje: sem dias marcados, ou com o dia de hoje entre eles. */
 const VENDE_HOJE = sql`(cardinality(${products.weekdays}) = 0 or extract(dow from ${HOJE})::int = any(${products.weekdays}))`;
+
+/** Preço e gasto da opção no tamanho pedido, e quantas vezes o saldo a cobre. */
+function noTamanho(
+  a: Pick<typeof productAddons.$inferSelect, "priceCents" | "quantityMilli" | "sizeValues" | "ingredientId"> & { stockMilli: number | null },
+  sizeId: string | null,
+) {
+  const { priceCents, quantityMilli } = (sizeId && a.sizeValues?.[sizeId]) || a;
+  return { priceCents, quantityMilli, cabem: a.ingredientId && quantityMilli ? Math.floor((a.stockMilli ?? 0) / quantityMilli) : Infinity };
+}
 
 const naoEncontrado = () => new NotFoundException({ statusCode: 404, message: "Pedido não encontrado." });
 
@@ -120,19 +131,25 @@ export class OrdersService {
       .where(and(eq(products.companyId, companyId), eq(products.active, true), VENDE_HOJE))
       .orderBy(asc(products.position), asc(products.name));
     const ids = prods.map((p) => p.id);
-    const [addons, grupos, imgs, removiveis, obrigatorios] = ids.length
+    const [addons, grupos, tamanhos, imgs, removiveis, obrigatorios] = ids.length
       ? await Promise.all([
           this.adicionaisAtivos(this.conn, companyId, ids),
           this.grupos(this.conn, companyId, ids),
+          this.tamanhos(this.conn, companyId, ids),
           this.conn
             .select({ productId: productImages.productId, path: productImages.path })
             .from(productImages)
             .where(and(eq(productImages.companyId, companyId), inArray(productImages.productId, ids)))
             .orderBy(asc(productImages.position)),
           this.removiveis(this.conn, companyId, ids),
-          // Ingredientes que não dá para tirar e cujo saldo não cobre uma unidade: produto esgotado.
+          // Ingredientes que não dá para tirar: sem saldo para uma unidade, o tamanho (ou o produto) esgota.
           this.conn
-            .select({ productId: productIngredients.productId })
+            .select({
+              productId: productIngredients.productId,
+              quantityMilli: productIngredients.quantityMilli,
+              sizeQuantities: productIngredients.sizeQuantities,
+              stockMilli: ingredients.stockMilli,
+            })
             .from(productIngredients)
             .innerJoin(ingredients, eq(ingredients.id, productIngredients.ingredientId))
             .where(
@@ -140,18 +157,18 @@ export class OrdersService {
                 eq(productIngredients.companyId, companyId),
                 inArray(productIngredients.productId, ids),
                 eq(productIngredients.removable, false),
-                sql`${ingredients.stockMilli} < ${productIngredients.quantityMilli}`,
               ),
             ),
         ])
-      : [[], [], [], [], []];
-    const esgotados = new Set(obrigatorios.map((o) => o.productId));
-    // Sem opções suficientes para uma escolha obrigatória, não dá para montar o produto.
-    for (const g of grupos) {
-      const opcoes = addons.filter((a) => a.groupId === g.id && !a.soldOut);
-      const cabem = g.repeat ? opcoes.reduce((s, a) => s + (a.available ?? Infinity), 0) : opcoes.length;
-      if (cabem < g.min) esgotados.add(g.productId);
-    }
+      : [[], [], [], [], [], []];
+    /** Não dá para montar uma unidade neste tamanho: falta ingrediente, ou opção para uma escolha obrigatória. */
+    const esgotado = (productId: string, sizeId: string | null) =>
+      obrigatorios.some((r) => r.productId === productId && r.stockMilli < quantidadeNoTamanho(r, sizeId)) ||
+      grupos.some((g) => {
+        if (g.productId !== productId) return false;
+        const cabem = addons.filter((a) => a.groupId === g.id).map((a) => noTamanho(a, sizeId).cabem);
+        return cabem.reduce((soma, n) => soma + (g.repeat ? n : Math.min(n, 1)), 0) < g.min;
+      });
 
     return {
       categories: cats
@@ -162,6 +179,9 @@ export class OrdersService {
             .filter((p) => p.categoryId === c.id)
             .map((p) => {
               const foto = imgs.find((i) => i.productId === p.id);
+              const sizes = tamanhos
+                .filter((t) => t.productId === p.id)
+                .map(({ id, name, priceCents, promoPriceCents }) => ({ id, name, priceCents, promoPriceCents, soldOut: esgotado(p.id, id) }));
               return {
                 id: p.id,
                 name: p.name,
@@ -171,10 +191,18 @@ export class OrdersService {
                 imageUrl: foto ? this.storage.publicUrl(foto.path) : null,
                 addons: addons
                   .filter((a) => a.productId === p.id)
-                  .map(({ id, name, priceCents, groupId, soldOut }) => ({ id, name, priceCents, groupId, soldOut })),
+                  .map((a) => {
+                    const porTamanho = sizes.map((t) => [t.id, noTamanho(a, t.id)] as const);
+                    return {
+                      id: a.id, name: a.name, priceCents: a.priceCents, groupId: a.groupId,
+                      soldOut: sizes.length ? porTamanho.every(([, v]) => v.cabem < 1) : noTamanho(a, null).cabem < 1,
+                      bySize: sizes.length ? Object.fromEntries(porTamanho.map(([id, v]) => [id, { priceCents: v.priceCents, soldOut: v.cabem < 1 }])) : null,
+                    };
+                  }),
+                sizes,
                 groups: grupos.filter((g) => g.productId === p.id).map(({ id, name, min, max, repeat }) => ({ id, name, min, max, repeat })),
                 removable: removiveis.filter((r) => r.productId === p.id).map(({ ingredientId, name }) => ({ ingredientId, name })),
-                soldOut: esgotados.has(p.id),
+                soldOut: sizes.length ? sizes.every((t) => t.soldOut) : esgotado(p.id, null),
               };
             }),
         }))
@@ -214,9 +242,8 @@ export class OrdersService {
         groupId: productAddons.groupId,
         ingredientId: productAddons.ingredientId,
         quantityMilli: productAddons.quantityMilli,
-        // Quantas vezes o saldo cobre esta opção. null = não gasta estoque.
-        available: sql<number | null>`${ingredients.stockMilli} / ${productAddons.quantityMilli}`,
-        soldOut: sql<boolean>`coalesce(${ingredients.stockMilli} < ${productAddons.quantityMilli}, false)`,
+        sizeValues: productAddons.sizeValues,
+        stockMilli: ingredients.stockMilli,
       })
       .from(productAddons)
       .leftJoin(ingredients, eq(ingredients.id, productAddons.ingredientId))
@@ -224,6 +251,14 @@ export class OrdersService {
         and(eq(productAddons.companyId, companyId), inArray(productAddons.productId, productIds), eq(productAddons.active, true)),
       )
       .orderBy(asc(productAddons.position));
+  }
+
+  private tamanhos(conn: Database | Transaction, companyId: string, productIds: string[]) {
+    return conn
+      .select()
+      .from(productSizes)
+      .where(and(eq(productSizes.companyId, companyId), inArray(productSizes.productId, productIds)))
+      .orderBy(asc(productSizes.position));
   }
 
   private grupos(conn: Database | Transaction, companyId: string, productIds: string[]) {
@@ -303,12 +338,17 @@ export class OrdersService {
       );
     const addons = await this.adicionaisAtivos(tx, companyId, productIds);
     const grupos = await this.grupos(tx, companyId, productIds);
+    const tamanhos = await this.tamanhos(tx, companyId, productIds);
     const removiveis = await this.removiveis(tx, companyId, productIds);
 
     const itens = [];
     for (const [i, item] of data.items.entries()) {
       const prod = prods.find((p) => p.id === item.productId);
       if (!prod) throw invalido(`items.${i}.productId`, "Um produto do pedido não está à venda agora. Atualize o cardápio.");
+      const doProduto = tamanhos.filter((t) => t.productId === prod.id);
+      const tamanho = doProduto.find((t) => t.id === item.sizeId);
+      if (doProduto.length && !tamanho) throw invalido(`items.${i}.sizeId`, `Escolha o tamanho de ${prod.name}.`);
+      if (!doProduto.length && item.sizeId) throw invalido(`items.${i}.sizeId`, `${prod.name} não tem mais tamanhos. Atualize o cardápio.`);
       const escolhidos = item.addonIds.map((addonId) => {
         const a = addons.find((x) => x.id === addonId && x.productId === prod.id);
         if (!a) throw invalido(`items.${i}.addonIds`, `Um adicional de ${prod.name} não está mais disponível.`);
@@ -318,16 +358,19 @@ export class OrdersService {
       if (escolhidos.some((a) => a.groupId === null && vezes(a.id) > 1)) throw invalido(`items.${i}.addonIds`, "Adicional repetido.");
       const falta = wrongChoice(grupos.filter((g) => g.productId === prod.id), addons, item.addonIds);
       if (falta) throw invalido(`items.${i}.addonIds`, `${prod.name}, ${falta.name}: ${choiceHint(falta).toLowerCase()}.`);
-      const extras = escolhidos.flatMap((a) => (a.ingredientId && a.quantityMilli ? [{ ingredientId: a.ingredientId, quantityMilli: a.quantityMilli }] : []));
+      const extras = escolhidos.flatMap((a) => {
+        const { quantityMilli } = noTamanho(a, item.sizeId);
+        return a.ingredientId && quantityMilli ? [{ ingredientId: a.ingredientId, quantityMilli }] : [];
+      });
       // calcularConsumo também recusa tirar um ingrediente que não é opcional.
       const consumo = await this.stock.calcularConsumo(tx, companyId, [
-        { productId: prod.id, quantity: item.quantity, removedIngredientIds: item.removedIngredientIds, extras },
+        { productId: prod.id, sizeId: item.sizeId, quantity: item.quantity, removedIngredientIds: item.removedIngredientIds, extras },
       ]);
-      const unit = unitPrice(prod, escolhidos);
+      const unit = unitPrice(tamanho ?? prod, escolhidos.map((a) => noTamanho(a, item.sizeId)));
       itens.push({
         productId: prod.id,
         position: i,
-        name: prod.name,
+        name: itemName(prod.name, tamanho?.name),
         quantity: item.quantity,
         unitPriceCents: unit,
         // Na ordem do cardápio, não na ordem em que o cliente tocou.
@@ -335,7 +378,7 @@ export class OrdersService {
           .filter((a) => escolhidos.includes(a))
           .map((a) => ({
             name: a.name,
-            priceCents: a.priceCents,
+            priceCents: noTamanho(a, item.sizeId).priceCents,
             group: grupos.find((g) => g.id === a.groupId)?.name ?? null,
             ...(vezes(a.id) > 1 && { quantity: vezes(a.id) }),
           })),

@@ -35,7 +35,7 @@ const FUSO = "America/Sao_Paulo";
 // Da que depende para a que é dependida: as chaves "restrict" não deixam apagar tudo por cascata.
 const APAGAR = [
   s.waiterCalls, s.tabEvents, s.tabPayments, s.orderItems, s.orders, s.tabs, s.orderCounters, s.tableCodes,
-  s.stockMovements, s.productIngredients, s.productImages, s.productAddons, s.productChoiceGroups, s.products, s.categories, s.ingredients,
+  s.stockMovements, s.productIngredients, s.productImages, s.productAddons, s.productChoiceGroups, s.productSizes, s.products, s.categories, s.ingredients,
   s.deliveryAreas, s.invoices, s.subscriptionAddons, s.subscriptions,
 ];
 
@@ -140,10 +140,14 @@ export async function montar(db, storage, nomeModelo, codigo, log = console.log)
       ing[name] = (await api("POST", "/stock/ingredients", { name, unit, minStockMilli: minimo * 1000, initialStockMilli: inicial })).id;
     }
     const prod = {};
-    // [nome, preço em centavos, ingrediente que gasta, quanto]
-    const opcao = ([name, priceCents, gasta, quanto]) => ({
-      name, priceCents, ...(gasta && { ingredientId: ing[gasta], quantityMilli: Math.round(quanto * 1000) }),
-    });
+    // [nome, preço em centavos, ingrediente que gasta, quanto]. Preço e quanto podem ser listas, uma por tamanho.
+    const mil = (q) => Math.round(q * 1000);
+    const opcao = ([name, preco, gasta, quanto]) => {
+      const precos = [preco].flat(), quantos = [quanto].flat();
+      const n = Math.max(precos.length, quantos.length);
+      const valor = (i) => ({ priceCents: precos[i] ?? precos[0], quantityMilli: gasta ? mil(quantos[i] ?? quantos[0]) : null });
+      return { name, ...valor(0), ...(gasta && { ingredientId: ing[gasta] }), ...(n > 1 && { sizeValues: Array.from({ length: n }, (_, i) => valor(i)) }) };
+    };
     let fotos = 0;
     for (const [categoria, itens] of Object.entries(modelo.cardapio)) {
       const categoryId = (await api("POST", "/catalog/categories", { name: categoria })).id;
@@ -151,15 +155,18 @@ export async function montar(db, storage, nomeModelo, codigo, log = console.log)
         const p = await api("POST", "/catalog/products", {
           categoryId, name, description, priceCents,
           ...(extra.promo && { promoPriceCents: extra.promo }),
+          sizes: (extra.tamanhos ?? []).map(([n, priceCents, promoPriceCents = null]) => ({ name: n, priceCents, promoPriceCents })),
           groups: (extra.grupos ?? []).map(([n, min, max, , repeat = false]) => ({ name: n, min, max, repeat })),
           addons: [
             ...(extra.grupos ?? []).flatMap(([, , , opcoes], group) => opcoes.map((o) => ({ ...opcao(o), group }))),
             ...(extra.addons ?? []).map(opcao),
           ],
+          // quantidade, [quantidade, pode tirar] ou { por: [uma por tamanho], tirar }
           recipe: Object.entries(receita).map(([n, q]) => ({
             ingredientId: ing[n],
-            quantityMilli: Math.round((Array.isArray(q) ? q[0] : q) * 1000),
-            removable: Array.isArray(q) && q[1],
+            quantityMilli: mil(q.por ? q.por.find((x) => x > 0) : Array.isArray(q) ? q[0] : q),
+            removable: q.por ? !!q.tirar : Array.isArray(q) && q[1],
+            ...(q.por && { sizeQuantities: q.por.map(mil) }),
           })),
         });
         prod[name] = p;
@@ -182,15 +189,17 @@ export async function montar(db, storage, nomeModelo, codigo, log = console.log)
     log(`Entrega em ${Object.keys(bairros).length} bairros.`);
 
     // Escolha obrigatória que o modelo não disse: fica com as primeiras opções do grupo.
-    const item = (nome, quantity = 1, { addonIds = [], ...extra } = {}) => {
-      const { id, groups, addons } = prod[nome];
+    // Sem dizer o tamanho, vai o do meio (ou o primeiro de dois).
+    const item = (nome, quantity = 1, { addonIds = [], tamanho, ...extra } = {}) => {
+      const { id, groups, addons, sizes } = prod[nome];
+      const doTamanho = tamanho ? sizes.find((t) => t.name === tamanho) : sizes[Math.floor((sizes.length - 1) / 2)];
       const padrao = groups.flatMap((g) => {
         const opcoes = addons.filter((a) => a.groupId === g.id).map((a) => a.id);
         const faltam = Math.max(0, g.min - addonIds.filter((o) => opcoes.includes(o)).length);
         if (g.repeat) return Array.from({ length: faltam }, (_, n) => opcoes[n % opcoes.length]);
         return opcoes.filter((o) => !addonIds.includes(o)).slice(0, faltam);
       });
-      return { productId: id, quantity, ...extra, addonIds: [...addonIds, ...padrao] };
+      return { productId: id, sizeId: doTamanho?.id ?? null, quantity, ...extra, addonIds: [...addonIds, ...padrao] };
     };
     const doCombo = (c) => c.map(([n, q]) => item(n, q));
     const vender = (itens, extra = {}) =>

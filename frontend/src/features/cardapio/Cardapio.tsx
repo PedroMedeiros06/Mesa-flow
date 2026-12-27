@@ -210,6 +210,7 @@ export function Cardapio() {
                             </Etiqueta>
                           )}
                           {p.weekdays.length > 0 && <span className="suave">Só {p.weekdays.map((d) => WEEKDAY_LABELS[d]).join(", ")}</span>}
+                          {p.sizes.length > 0 && <span className="suave">{p.sizes.map((t) => t.name).join(", ")}</span>}
                           {p.groups.length > 0 && (
                             <span className="suave">
                               {p.groups.length} {p.groups.length === 1 ? "escolha" : "escolhas"}
@@ -223,6 +224,7 @@ export function Cardapio() {
                         </span>
                       </span>
                       <span className="prod-preco num">
+                        {p.sizes.length > 0 && <small className="suave">a partir de </small>}
                         {p.promoPriceCents !== null ? (
                           <>
                             <s className="suave">{formatMoney(p.priceCents)}</s> {formatMoney(p.promoPriceCents)}

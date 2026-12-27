@@ -46,6 +46,23 @@ export function quantityToInput(milli: number): string {
   return (milli / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 3, useGrouping: false });
 }
 
+/** Unidade para receita e adicional: ninguém pesa bacon em quilos. O estoque continua na unidade do cadastro. */
+export function recipeUnit(unit: Unit): string {
+  return unit === "kg" ? "g" : unit === "l" ? "ml" : unit;
+}
+const emMil = (unit: Unit) => unit === "kg" || unit === "l";
+
+/** "300" com o estoque em kg vira 300 (0,3 kg). null se inválido; menos de 1 g ou 1 ml não dá para guardar. */
+export function parseRecipeQuantity(texto: string, unit: Unit): number | null {
+  const milli = parseQuantity(texto);
+  if (milli === null || !emMil(unit)) return milli;
+  return milli % 1000 === 0 ? milli / 1000 : null;
+}
+
+export function recipeQuantityToInput(milli: number, unit: Unit): string {
+  return quantityToInput(emMil(unit) ? milli * 1000 : milli);
+}
+
 const quantidade = (mensagem: string) =>
   z.number({ error: mensagem }).int().min(0, "A quantidade não pode ser negativa").max(MAX_QUANTITY_MILLI, "Quantidade acima do limite");
 
@@ -82,6 +99,8 @@ export const recipeItemInputSchema = z.object({
   quantityMilli: quantidade("Informe a quantidade").min(1, "A quantidade precisa ser maior que zero"),
   // O cliente pode pedir sem este ingrediente ("sem cebola"); aí ele não sai do estoque.
   removable: z.boolean().default(false),
+  /** Quantidade em cada tamanho, na ordem de `sizes`. 0 = este tamanho não leva. null = a mesma em todos. */
+  sizeQuantities: z.array(quantidade("Informe a quantidade")).nullable().default(null),
 });
 
 // ---------- saída ----------
@@ -117,6 +136,7 @@ export const recipeItemSchema = z.object({
   unit: z.enum(UNITS),
   quantityMilli: z.number().int(),
   removable: z.boolean(),
+  sizeQuantities: z.array(z.number().int()).nullable(),
 });
 export type RecipeItem = z.infer<typeof recipeItemSchema>;
 

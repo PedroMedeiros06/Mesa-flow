@@ -18,6 +18,7 @@ export function SeletorBusca({
   disabled,
   detalhe,
   vazio = "Nada encontrado com esse nome.",
+  livre,
 }: {
   rotulo: string;
   valor: string;
@@ -31,11 +32,12 @@ export function SeletorBusca({
   detalhe?: (opcao: string) => string | undefined;
   /** Mostrado na lista quando nenhuma opção combina com o texto. */
   vazio?: string;
+  /** Aceita qualquer texto; a lista é só sugestão. */
+  livre?: boolean;
 }) {
   const id = useId();
   const campo = useRef<HTMLInputElement>(null);
   const [querAberto, setAberto] = useState(false);
-  const aberto = querAberto && !disabled && opcoes.length > 0;
   /** Só filtra depois que a pessoa digita: ao abrir com uma opção já escolhida, mostra a lista inteira. */
   const [digitou, setDigitou] = useState(false);
   const [ativo, setAtivo] = useState(0);
@@ -44,6 +46,7 @@ export function SeletorBusca({
     () => (digitou ? filtrarOpcoes(opcoes, valor) : opcoes).map((nome) => ({ valor: nome, nome, detalhe: detalhe?.(nome) })),
     [opcoes, valor, digitou, detalhe],
   );
+  const aberto = querAberto && !disabled && opcoes.length > 0 && !(livre && visiveis.length === 0);
 
   function abrir() {
     if (aberto) return;

@@ -1,10 +1,12 @@
-import { addonLabel, MAX_ITEM_QUANTITY, unitPrice, type OrderItemInput, type SellableProduct } from "@mesaflow/shared";
+import { addonForSize, addonLabel, itemName, MAX_ITEM_QUANTITY, unitPrice, type OrderItemInput, type SellableProduct } from "@mesaflow/shared";
 
 /** Uma linha do pedido que está sendo montado no balcão. */
 export interface LinhaCarrinho {
   chave: string;
   produto: SellableProduct;
   quantidade: number;
+  /** null = produto de tamanho único. */
+  tamanhoId: string | null;
   addonIds: string[];
   removidos: string[];
   obs: string;
@@ -14,7 +16,7 @@ export type NovaLinha = Omit<LinhaCarrinho, "chave">;
 
 /** Duas linhas com o mesmo produto e as mesmas escolhas viram uma só, somando a quantidade. */
 function assinatura(l: NovaLinha) {
-  return JSON.stringify([l.produto.id, [...l.addonIds].sort(), [...l.removidos].sort(), l.obs.trim()]);
+  return JSON.stringify([l.produto.id, l.tamanhoId, [...l.addonIds].sort(), [...l.removidos].sort(), l.obs.trim()]);
 }
 
 export function adicionar(lista: LinhaCarrinho[], nova: NovaLinha, chave: string): LinhaCarrinho[] {
@@ -44,8 +46,12 @@ export function escolhasDa({ produto, addonIds }: Pick<LinhaCarrinho, "produto" 
     .map((a) => addonLabel({ name: a.name, group: grupo(a.groupId), quantity: addonIds.filter((id) => id === a.id).length }));
 }
 
-export function precoUnitario(l: Pick<LinhaCarrinho, "produto" | "addonIds">) {
-  return unitPrice(l.produto, adicionaisDa(l));
+const tamanhoDa = (l: Pick<LinhaCarrinho, "produto" | "tamanhoId">) => l.produto.sizes.find((t) => t.id === l.tamanhoId);
+
+export const nomeDaLinha = (l: Pick<LinhaCarrinho, "produto" | "tamanhoId">) => itemName(l.produto.name, tamanhoDa(l)?.name);
+
+export function precoUnitario(l: Pick<LinhaCarrinho, "produto" | "addonIds" | "tamanhoId">) {
+  return unitPrice(tamanhoDa(l) ?? l.produto, adicionaisDa(l).map((a) => addonForSize(a, l.tamanhoId)));
 }
 
 export function totalLinha(l: LinhaCarrinho) {
@@ -56,6 +62,7 @@ export function paraPedido(lista: LinhaCarrinho[]): OrderItemInput[] {
   return lista.map((l) => ({
     productId: l.produto.id,
     quantity: l.quantidade,
+    sizeId: l.tamanhoId,
     addonIds: l.addonIds,
     removedIngredientIds: l.removidos,
     notes: l.obs,
@@ -64,5 +71,5 @@ export function paraPedido(lista: LinhaCarrinho[]): OrderItemInput[] {
 
 /** Produto sem escolhas vai direto para o pedido; com adicionais ou ingredientes opcionais abre o diálogo. */
 export function temEscolhas(p: SellableProduct) {
-  return p.addons.length > 0 || p.removable.length > 0;
+  return p.sizes.length > 0 || p.addons.length > 0 || p.removable.length > 0;
 }

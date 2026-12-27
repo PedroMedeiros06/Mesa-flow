@@ -29,10 +29,15 @@ type MovementData = z.output<typeof movementInputSchema>;
 export interface ItemVendido {
   productId: string;
   quantity: number;
+  sizeId?: string | null;
   removedIngredientIds?: string[];
   /** O que as opções escolhidas gastam por unidade vendida. */
   extras?: Consumo;
 }
+
+/** Quanto a ficha técnica gasta no tamanho pedido. 0 = este tamanho não leva o ingrediente. */
+export const quantidadeNoTamanho = (r: { quantityMilli: number; sizeQuantities: Record<string, number> | null }, sizeId?: string | null) =>
+  (sizeId ? r.sizeQuantities?.[sizeId] : undefined) ?? r.quantityMilli;
 
 /** Consumo de uma venda, guardado junto do pedido para o estorno sair igual (mesmo que a ficha mude depois). */
 export type Consumo = { ingredientId: string; quantityMilli: number }[];
@@ -251,6 +256,7 @@ export class StockService {
         ingredientId: productIngredients.ingredientId,
         quantityMilli: productIngredients.quantityMilli,
         removable: productIngredients.removable,
+        sizeQuantities: productIngredients.sizeQuantities,
       })
       .from(productIngredients)
       .where(and(eq(productIngredients.companyId, companyId), inArray(productIngredients.productId, ids)));
@@ -268,7 +274,8 @@ export class StockService {
       }
       for (const r of daFicha) {
         if (item.removedIngredientIds?.includes(r.ingredientId)) continue;
-        total.set(r.ingredientId, (total.get(r.ingredientId) ?? 0) + r.quantityMilli * item.quantity);
+        const gasto = quantidadeNoTamanho(r, item.sizeId);
+        if (gasto) total.set(r.ingredientId, (total.get(r.ingredientId) ?? 0) + gasto * item.quantity);
       }
       for (const e of item.extras ?? []) {
         total.set(e.ingredientId, (total.get(e.ingredientId) ?? 0) + e.quantityMilli * item.quantity);

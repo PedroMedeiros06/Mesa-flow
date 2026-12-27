@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { formatMoney, type SellableMenu, type SellableProduct } from "@mesaflow/shared";
+import { currentPrice, formatMoney, type SellableMenu, type SellableProduct } from "@mesaflow/shared";
 import { ApiErro } from "@/lib/http";
 import { Aviso, Campo, Etiqueta } from "@/ui/componentes";
 import { apiPedidos } from "./api";
@@ -7,6 +7,7 @@ import { temEscolhas, type NovaLinha } from "./carrinho";
 import { EscolherItem } from "./EscolherItem";
 
 function Preco({ p }: { p: SellableProduct }) {
+  if (p.sizes.length > 0) return <span className="num">a partir de {formatMoney(currentPrice(p))}</span>;
   if (p.promoPriceCents === null) return <span className="num">{formatMoney(p.priceCents)}</span>;
   return (
     <span className="num">
@@ -41,7 +42,7 @@ export function CardapioVenda({ aoEscolher, recarregar = 0 }: { aoEscolher: (lin
 
   function clicarProduto(p: SellableProduct) {
     if (temEscolhas(p)) setEscolhendo(p);
-    else escolher({ produto: p, quantidade: 1, addonIds: [], removidos: [], obs: "" });
+    else escolher({ produto: p, quantidade: 1, tamanhoId: null, addonIds: [], removidos: [], obs: "" });
   }
 
   const visiveis = useMemo(() => {

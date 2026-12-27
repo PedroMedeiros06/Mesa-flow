@@ -14,6 +14,7 @@ const precoCents = z
 /** Adicionais soltos e opções de grupos, somados. */
 export const MAX_ADDONS = 40;
 export const MAX_CHOICE_GROUPS = 8;
+export const MAX_SIZES = 6;
 export const MAX_PRODUCT_IMAGES = 4;
 /** Tamanho máximo de cada foto enviada (3 MB). */
 export const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
@@ -42,6 +43,18 @@ export const choiceGroupInputSchema = z
   })
   .refine((g) => g.min <= g.max, { path: ["max"], message: "O máximo não pode ser menor que o mínimo" });
 
+/** Tamanho do produto, com preço cheio próprio. */
+export const sizeInputSchema = z
+  .object({
+    id: z.uuid().optional(),
+    name: texto(30, "Informe o nome do tamanho"),
+    priceCents: precoCents,
+    promoPriceCents: precoCents.nullable().default(null),
+  })
+  .refine((t) => t.promoPriceCents === null || t.promoPriceCents < t.priceCents, { path: ["promoPriceCents"], message: "Precisa ser menor que o preço" });
+
+const gastoDaOpcao = z.number().int().min(1, "A quantidade precisa ser maior que zero").max(MAX_QUANTITY_MILLI, "Quantidade acima do limite").nullable();
+
 export const addonInputSchema = z
   .object({
     id: z.uuid().optional(),
@@ -52,7 +65,9 @@ export const addonInputSchema = z
     group: z.number().int().min(0).nullable().default(null),
     /** Ingrediente que sai do estoque quando esta opção é escolhida, e quanto. */
     ingredientId: z.uuid().nullable().default(null),
-    quantityMilli: z.number().int().min(1, "A quantidade precisa ser maior que zero").max(MAX_QUANTITY_MILLI, "Quantidade acima do limite").nullable().default(null),
+    quantityMilli: gastoDaOpcao.default(null),
+    /** Preço e gasto em cada tamanho, na ordem de `sizes`. null = igual em todos. */
+    sizeValues: z.array(z.object({ priceCents: precoCents, quantityMilli: gastoDaOpcao.default(null) })).nullable().default(null),
   })
   .refine((a) => (a.ingredientId === null) === (a.quantityMilli === null), { path: ["quantityMilli"], message: "Informe a quantidade" });
 
@@ -74,6 +89,8 @@ export const productInputSchema = z.object({
   promoPriceCents: precoCents.nullable().default(null),
   active: z.boolean().default(true),
   weekdays: diasDaSemana.default([]),
+  /** Vazio = produto de um tamanho só. Com tamanhos, o preço do produto passa a ser o do mais barato. */
+  sizes: z.array(sizeInputSchema).max(MAX_SIZES, `No máximo ${MAX_SIZES} tamanhos`).default([]),
   // A lista enviada substitui a anterior, na ordem em que veio.
   addons: z.array(addonInputSchema).max(MAX_ADDONS, `No máximo ${MAX_ADDONS} opções e adicionais`).default([]),
   groups: z.array(choiceGroupInputSchema).max(MAX_CHOICE_GROUPS, `No máximo ${MAX_CHOICE_GROUPS} escolhas`).default([]),
@@ -87,6 +104,21 @@ export const productInputSchema = z.object({
   path: ["promoPriceCents"],
   message: "O preço promocional precisa ser menor que o preço",
 }).superRefine((p, ctx) => {
+  const erro = (path: (string | number)[], message: string) => ctx.addIssue({ code: "custom", path, message });
+  const n = p.sizes.length;
+  if (n === 1) erro(["sizes"], "Cadastre pelo menos 2 tamanhos");
+  p.sizes.forEach((t, i) => {
+    if (p.sizes.findIndex((x) => x.name.toLowerCase() === t.name.toLowerCase()) < i) erro(["sizes", i, "name"], "Tamanho repetido");
+  });
+  p.addons.forEach((a, i) => {
+    if (a.sizeValues && a.sizeValues.length !== n) erro(["addons", i, "sizeValues"], "Informe os valores de cada tamanho");
+    if (a.sizeValues && a.ingredientId === null && a.sizeValues.some((v) => v.quantityMilli !== null)) erro(["addons", i, "ingredientId"], "Escolha o ingrediente");
+  });
+  p.recipe?.forEach((r, i) => {
+    if (!r.sizeQuantities) return;
+    if (r.sizeQuantities.length !== n) erro(["recipe", i, "sizeQuantities"], "Informe a quantidade de cada tamanho");
+    else if (r.sizeQuantities.every((q) => q === 0)) erro(["recipe", i, "sizeQuantities"], "Informe a quantidade em pelo menos um tamanho");
+  });
   p.addons.forEach((a, i) => {
     if (a.group !== null && a.group >= p.groups.length) ctx.addIssue({ code: "custom", path: ["addons", i, "group"], message: "Grupo não encontrado" });
   });
@@ -116,6 +148,14 @@ export const choiceGroupSchema = z.object({
 });
 export type ChoiceGroup = z.infer<typeof choiceGroupSchema>;
 
+export const sizeSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  priceCents: z.number().int(),
+  promoPriceCents: z.number().int().nullable(),
+});
+export type ProductSize = z.infer<typeof sizeSchema>;
+
 export const addonSchema = z.object({
   id: z.uuid(),
   name: z.string(),
@@ -124,6 +164,7 @@ export const addonSchema = z.object({
   groupId: z.uuid().nullable(),
   ingredientId: z.uuid().nullable(),
   quantityMilli: z.number().int().nullable(),
+  sizeValues: z.array(z.object({ priceCents: z.number().int(), quantityMilli: z.number().int().nullable() })).nullable(),
 });
 export type Addon = z.infer<typeof addonSchema>;
 
@@ -142,6 +183,7 @@ export const productSchema = z.object({
   promoPriceCents: z.number().int().nullable(),
   active: z.boolean(),
   weekdays: z.array(z.number().int()),
+  sizes: z.array(sizeSchema),
   addons: z.array(addonSchema),
   groups: z.array(choiceGroupSchema),
   images: z.array(productImageSchema),
@@ -188,4 +230,12 @@ export function wrongChoice<G extends ChoiceGroup>(groups: G[], addons: { id: st
 export function addonLabel(a: { name: string; group?: string | null; quantity?: number }): string {
   const nome = (a.quantity ?? 1) > 1 ? `${a.quantity}× ${a.name}` : a.name;
   return a.group ? `${a.group}: ${nome}` : `+ ${nome}`;
+}
+
+/** Preço que vale na venda: o promocional, se houver. */
+export const currentPrice = (p: { priceCents: number; promoPriceCents: number | null }) => p.promoPriceCents ?? p.priceCents;
+
+/** Tamanho mais barato: é o preço "a partir de" do produto. */
+export function cheapestSize<T extends { priceCents: number; promoPriceCents: number | null }>(sizes: T[]): T | undefined {
+  return sizes.reduce<T | undefined>((menor, t) => (menor && currentPrice(menor) <= currentPrice(t) ? menor : t), undefined);
 }
