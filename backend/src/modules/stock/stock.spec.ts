@@ -154,8 +154,8 @@ describe("estoque", () => {
       ]);
       const ler = async () => catalogSchema.parse((await como(donoA).get("/api/catalog")).body).categories[0]!.products[0]!;
       expect((await ler()).recipe).toEqual([
-        { ingredientId: queijo.id, name: "Muçarela", unit: "kg", quantityMilli: 150, removable: false },
-        { ingredientId: cebola.id, name: "Cebola", unit: "g", quantityMilli: 30000, removable: true },
+        { ingredientId: queijo.id, name: "Muçarela", unit: "kg", quantityMilli: 150, removable: false, sizeQuantities: null },
+        { ingredientId: cebola.id, name: "Cebola", unit: "g", quantityMilli: 30000, removable: true, sizeQuantities: null },
       ]);
       const p = await ler();
       await como(donoA).patch(`/api/catalog/products/${id}`).send({ categoryId: p.categoryId, name: "Lasanha", priceCents: 4290 }).expect(200);
