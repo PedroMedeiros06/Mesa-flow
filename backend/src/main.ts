@@ -6,6 +6,7 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import type { NextFunction, Request, Response } from "express";
 import { AppModule } from "./app.module.js";
 import { configureApp } from "./configure-app.js";
+import { BANCO_PRONTO, type BancoPronto } from "./db/database.module.js";
 
 async function iniciar(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -14,12 +15,29 @@ async function iniciar(): Promise<void> {
   if (process.env.TRUST_PROXY) {
     app.set("trust proxy", Number(process.env.TRUST_PROXY) || true);
   }
+  conferirBanco(app);
   configureApp(app);
   servirSite(app);
 
   const port = Number(process.env.PORT ?? 3000);
   await app.listen(port);
   console.log(`MesaFlow API em http://localhost:${port}/api`);
+}
+
+/** Antes de cada chamada da API: depois de uma pausa, troca as conexões que morreram enquanto o app estava parado. */
+function conferirBanco(app: NestExpressApplication): void {
+  const pronto = app.get<BancoPronto>(BANCO_PRONTO);
+  if (!pronto) return;
+  app.use("/api", (req: Request, res: Response, next: NextFunction) => {
+    pronto().then(
+      () => next(),
+      () => {
+        // O /health responde mesmo sem banco: é ele que avisa.
+        if (req.path === "/health") return next();
+        res.status(503).json({ statusCode: 503, message: "O sistema está sem acesso ao banco de dados. Tente de novo em instantes." });
+      },
+    );
+  });
 }
 
 /**

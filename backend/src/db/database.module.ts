@@ -1,7 +1,7 @@
 import { Global, Inject, Module, type OnApplicationShutdown } from "@nestjs/common";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { drizzle } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
+import { abrirConexao, type Conexao } from "./conexao.js";
 import * as schema from "./schema.js";
 
 // Tipo base do Drizzle para Postgres: vale para o postgres-js (produção) e para o pglite (testes).
@@ -9,7 +9,10 @@ export type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
 export const DB = Symbol("DB");
-const SQL_CLIENT = Symbol("SQL_CLIENT");
+const CONEXAO = Symbol("CONEXAO");
+/** Confere a conexão antes de atender quem chega depois de uma pausa. null = sem banco configurado. */
+export const BANCO_PRONTO = Symbol("BANCO_PRONTO");
+export type BancoPronto = (() => Promise<void>) | null;
 
 // Sem DATABASE_URL a API sobe mesmo assim (o /health avisa "not_configured"),
 // para dar para rodar o front e os testes sem banco.
@@ -17,28 +20,26 @@ const SQL_CLIENT = Symbol("SQL_CLIENT");
 @Module({
   providers: [
     {
-      provide: SQL_CLIENT,
-      useFactory: () => {
-        const url = process.env.DATABASE_URL;
-        if (!url) return null;
-        // prepare: false mantém compatibilidade com o pooler do Supabase.
-        // O pooler do Supabase grátis aceita 15 conexões somando todos os processos (site, localhost,
-        // scripts). Por isso poucas por processo, e as paradas são devolvidas em 20 segundos.
-        return postgres(url, { max: 5, idle_timeout: 20, connect_timeout: 15, prepare: false, onnotice: () => {} });
-      },
+      provide: CONEXAO,
+      useFactory: (): Conexao | null => (process.env.DATABASE_URL ? abrirConexao(process.env.DATABASE_URL) : null),
     },
     {
       provide: DB,
-      inject: [SQL_CLIENT],
-      useFactory: (client: postgres.Sql | null): Database | null => (client ? drizzle(client, { schema }) : null),
+      inject: [CONEXAO],
+      useFactory: (c: Conexao | null): Database | null => (c ? drizzle(c.cliente, { schema }) : null),
+    },
+    {
+      provide: BANCO_PRONTO,
+      inject: [CONEXAO, DB],
+      useFactory: (c: Conexao | null, db: Database | null): BancoPronto => (c && db ? () => c.pronta((q) => db.execute(q)) : null),
     },
   ],
-  exports: [DB],
+  exports: [DB, BANCO_PRONTO],
 })
 export class DatabaseModule implements OnApplicationShutdown {
-  constructor(@Inject(SQL_CLIENT) private readonly client: postgres.Sql | null) {}
+  constructor(@Inject(CONEXAO) private readonly conexao: Conexao | null) {}
 
   async onApplicationShutdown(): Promise<void> {
-    await this.client?.end({ timeout: 5 });
+    await this.conexao?.cliente.end({ timeout: 5 });
   }
 }

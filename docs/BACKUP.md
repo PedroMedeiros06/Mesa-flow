@@ -52,3 +52,10 @@ Limites:
 - O agendamento do GitHub pode atrasar. É um aviso, não um monitor de segundos.
 - Em repositório público, o GitHub desliga o agendamento depois de 60 dias sem atividade no repositório. Para religar: aba Actions > Vigia > Enable workflow.
 - Se o endereço do site mudar, troque `HEALTH_URL` no workflow.
+- "O site não respondeu" pode ser a rede entre o GitHub e a hospedagem, e não o site: a conexão nem chega a abrir. Confira pelo celular antes de se preocupar.
+
+## Site que falha na primeira visita depois de parado
+
+A hospedagem congela o app sem visitas, e as conexões com o banco morrem nesse tempo. Até 28/12/2026, a primeira visita depois disso recebia erro. Agora `backend/src/db/conexao.ts` confere a conexão quando a última consulta tem mais de 5 segundos, descarta as mortas e tenta de novo antes de atender. Fora deste PC, a conexão com o banco exige criptografia.
+
+O pooler do Supabase grátis aceita 15 conexões somando tudo, e cada processo usa até 4. Não troque para a porta 6543 (modo transação): o driver envia consultas em sequência na mesma conexão, e nesse modo os resultados podem se misturar.
